@@ -1,0 +1,145 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Timer } from "lucide-react";
+import { createTimeLog } from "@/actions/timelog";
+import { toast } from "sonner";
+import type { DashboardCurriculum } from "@/types";
+
+const QUICK_MINUTES = [15, 30, 45, 60, 90, 120];
+
+interface QuickLogDialogProps {
+  curriculums: DashboardCurriculum[];
+}
+
+export function QuickLogDialog({ curriculums }: QuickLogDialogProps) {
+  const [open, setOpen] = useState(false);
+  const [isPending, startTransition] = useTransition();
+  const [selectedCurriculum, setSelectedCurriculum] = useState<string>("");
+  const [selectedPhase, setSelectedPhase] = useState<string>("");
+  const [minutes, setMinutes] = useState<string>("30");
+
+  const curriculum = curriculums.find((c) => c.id.toString() === selectedCurriculum);
+
+  function handleSubmit(formData: FormData) {
+    if (!selectedCurriculum) {
+      toast.error("Select a curriculum");
+      return;
+    }
+    formData.set("date", new Date().toISOString());
+    formData.set("minutes", minutes);
+    if (selectedPhase) formData.set("phaseId", selectedPhase);
+
+    startTransition(async () => {
+      try {
+        await createTimeLog(parseInt(selectedCurriculum), formData);
+        toast.success("Time logged!");
+        setOpen(false);
+        setSelectedCurriculum("");
+        setSelectedPhase("");
+        setMinutes("30");
+      } catch {
+        toast.error("Failed to log time");
+      }
+    });
+  }
+
+  if (curriculums.length === 0) return null;
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button variant="outline" size="sm">
+          <Timer className="mr-2 h-4 w-4" />
+          Quick Log
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle className="font-mono">Log Time</DialogTitle>
+        </DialogHeader>
+
+        <form action={handleSubmit} className="space-y-4">
+          <div className="space-y-2">
+            <Label>Curriculum</Label>
+            <Select value={selectedCurriculum} onValueChange={(v) => { setSelectedCurriculum(v); setSelectedPhase(""); }}>
+              <SelectTrigger>
+                <SelectValue placeholder="Select curriculum" />
+              </SelectTrigger>
+              <SelectContent>
+                {curriculums.map((c) => (
+                  <SelectItem key={c.id} value={c.id.toString()}>
+                    {c.icon} {c.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {curriculum && curriculum.phases.length > 0 && (
+            <div className="space-y-2">
+              <Label>Phase (optional)</Label>
+              <Select value={selectedPhase} onValueChange={setSelectedPhase}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select phase" />
+                </SelectTrigger>
+                <SelectContent>
+                  {curriculum.phases.map((p) => (
+                    <SelectItem key={p.id} value={p.id.toString()}>
+                      Phase {p.phaseNumber}: {p.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+
+          <div className="space-y-2">
+            <Label>Minutes</Label>
+            <div className="flex flex-wrap gap-2 mb-2">
+              {QUICK_MINUTES.map((m) => (
+                <Button
+                  key={m}
+                  type="button"
+                  variant={minutes === m.toString() ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => setMinutes(m.toString())}
+                >
+                  {m}m
+                </Button>
+              ))}
+            </div>
+            <Input
+              type="number"
+              min={1}
+              max={1440}
+              value={minutes}
+              onChange={(e) => setMinutes(e.target.value)}
+              placeholder="Custom minutes"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="description">What did you work on?</Label>
+            <Input id="description" name="description" placeholder="Optional note" />
+          </div>
+
+          <Button type="submit" className="w-full" disabled={isPending || !selectedCurriculum}>
+            {isPending ? "Logging..." : "Log Time"}
+          </Button>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

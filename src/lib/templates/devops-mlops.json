@@ -1,0 +1,195 @@
+{
+  "name": "DevOps/MLOps",
+  "description": "Complete DevOps and MLOps learning path from foundations to portfolio",
+  "color": "#14b8a6",
+  "icon": "🐳",
+  "weeklyHourGoal": 14,
+  "budget": 1500,
+  "phases": [
+    {
+      "name": "Foundations",
+      "phaseNumber": 1,
+      "description": "Linux, networking, Git, and bash scripting fundamentals",
+      "weekStart": 1,
+      "weekEnd": 4,
+      "estimatedHours": 50,
+      "checkpoint": "Script processes 10GB log efficiently with bash",
+      "topics": [
+        {"name": "Linux command line", "courseName": "Linux Command Line Basics (Linux Foundation edX)", "estimatedHours": 8, "cost": 0, "sortOrder": 1},
+        {"name": "Linux administration", "courseName": "Linux Administration Bootcamp (Udemy - Jason Cannon)", "estimatedHours": 12, "cost": 15, "sortOrder": 2},
+        {"name": "Bash scripting", "courseName": "Bash Scripting and Shell Programming (Udemy - Jason Cannon)", "estimatedHours": 10, "cost": 15, "sortOrder": 3},
+        {"name": "Networking basics", "courseName": "Computer Networking for Beginners (Udemy)", "estimatedHours": 10, "cost": 15, "sortOrder": 4},
+        {"name": "Git deep dive", "courseName": "Git Complete (Udemy - Jason Taylor)", "estimatedHours": 7, "cost": 15, "sortOrder": 5}
+      ]
+    },
+    {
+      "name": "Python for DevOps",
+      "phaseNumber": 2,
+      "description": "CLI tooling, API development, AWS automation, and testing",
+      "weekStart": 5,
+      "weekEnd": 6,
+      "estimatedHours": 22,
+      "checkpoint": "Build a CLI tool with tests that calls an API",
+      "topics": [
+        {"name": "CLI tooling", "courseName": "Typer / Click documentation", "estimatedHours": 4, "cost": 0, "sortOrder": 1},
+        {"name": "API development", "courseName": "FastAPI official tutorial", "estimatedHours": 6, "cost": 0, "sortOrder": 2},
+        {"name": "AWS automation with Python", "courseName": "AWS Automation with Python (Udemy)", "estimatedHours": 8, "cost": 15, "sortOrder": 3},
+        {"name": "Testing with Pytest", "courseName": "Pytest documentation + TDD tutorials", "estimatedHours": 4, "cost": 0, "sortOrder": 4}
+      ]
+    },
+    {
+      "name": "Containers",
+      "phaseNumber": 3,
+      "description": "Docker fundamentals, best practices, and Compose",
+      "weekStart": 7,
+      "weekEnd": 10,
+      "estimatedHours": 27,
+      "checkpoint": "Debug a failed container, optimize an image by 50%",
+      "topics": [
+        {"name": "Docker fundamentals", "courseName": "Docker Mastery (Udemy - Bret Fisher)", "estimatedHours": 20, "cost": 20, "sortOrder": 1},
+        {"name": "Dockerfile best practices", "courseName": "Bret Fisher YouTube + Docker docs", "estimatedHours": 4, "cost": 0, "sortOrder": 2},
+        {"name": "Docker Compose", "courseName": "Docker Mastery + official docs", "estimatedHours": 3, "cost": 0, "sortOrder": 3}
+      ]
+    },
+    {
+      "name": "Kubernetes",
+      "phaseNumber": 4,
+      "description": "K8s basics through CKA certification",
+      "weekStart": 11,
+      "weekEnd": 18,
+      "estimatedHours": 55,
+      "checkpoint": "Deploy 3-tier app, debug networking, pass CKA",
+      "topics": [
+        {"name": "Kubernetes basics", "courseName": "K8s for Absolute Beginners (KodeKloud)", "estimatedHours": 6, "cost": 15, "sortOrder": 1},
+        {"name": "Kubernetes deep dive", "courseName": "CKA Course (KodeKloud)", "estimatedHours": 25, "cost": 30, "sortOrder": 2},
+        {"name": "Helm", "courseName": "Helm official docs + KodeKloud", "estimatedHours": 4, "cost": 0, "sortOrder": 3},
+        {"name": "CKA certification exam", "courseName": "Linux Foundation", "estimatedHours": 2, "cost": 395, "sortOrder": 4}
+      ]
+    },
+    {
+      "name": "AWS Fundamentals",
+      "phaseNumber": 5,
+      "description": "Cloud practitioner through Solutions Architect certification",
+      "weekStart": 19,
+      "weekEnd": 26,
+      "estimatedHours": 70,
+      "checkpoint": "Build full architecture from scratch, pass SAA",
+      "topics": [
+        {"name": "AWS overview", "courseName": "AWS Cloud Practitioner (Udemy - Stephane Maarek)", "estimatedHours": 10, "cost": 15, "sortOrder": 1},
+        {"name": "Core services deep dive", "courseName": "AWS SAA (Udemy - Stephane Maarek)", "estimatedHours": 40, "cost": 20, "sortOrder": 2},
+        {"name": "Hands-on labs", "courseName": "AWS Free Tier + acloud.guru", "estimatedHours": 20, "cost": 0, "sortOrder": 3},
+        {"name": "AWS SAA certification exam", "courseName": "AWS", "estimatedHours": 2, "cost": 150, "sortOrder": 4}
+      ]
+    },
+    {
+      "name": "Infrastructure as Code",
+      "phaseNumber": 6,
+      "description": "Terraform fundamentals and AWS infrastructure automation",
+      "weekStart": 27,
+      "weekEnd": 30,
+      "estimatedHours": 18,
+      "checkpoint": "terraform apply recreates everything from zero",
+      "topics": [
+        {"name": "Terraform fundamentals", "courseName": "Terraform for Beginners (KodeKloud)", "estimatedHours": 8, "cost": 15, "sortOrder": 1},
+        {"name": "Terraform on AWS", "courseName": "Terraform on AWS (KodeKloud)", "estimatedHours": 10, "cost": 20, "sortOrder": 2},
+        {"name": "Terraform Associate cert", "courseName": "HashiCorp", "estimatedHours": 1, "cost": 70, "sortOrder": 3}
+      ]
+    },
+    {
+      "name": "CI/CD & GitOps",
+      "phaseNumber": 7,
+      "description": "GitHub Actions, ArgoCD, and Jenkins pipelines",
+      "weekStart": 31,
+      "weekEnd": 36,
+      "estimatedHours": 26,
+      "checkpoint": "Push-to-deploy in under 10 minutes",
+      "topics": [
+        {"name": "GitHub Actions", "courseName": "GitHub Actions Complete Guide (Udemy - Maximilian Schwarzmüller)", "estimatedHours": 12, "cost": 15, "sortOrder": 1},
+        {"name": "ArgoCD", "courseName": "ArgoCD Fundamentals (Codefresh YouTube)", "estimatedHours": 4, "cost": 0, "sortOrder": 2},
+        {"name": "Jenkins (optional)", "courseName": "Jenkins Zero to Hero (Udemy)", "estimatedHours": 10, "cost": 15, "sortOrder": 3}
+      ]
+    },
+    {
+      "name": "Observability & Reliability",
+      "phaseNumber": 8,
+      "description": "Monitoring, logging, tracing, and SRE concepts",
+      "weekStart": 37,
+      "weekEnd": 42,
+      "estimatedHours": 30,
+      "checkpoint": "Detect failure before users report it",
+      "topics": [
+        {"name": "Prometheus & Grafana", "courseName": "Prometheus and Grafana (Udemy - Edward Viaene)", "estimatedHours": 8, "cost": 15, "sortOrder": 1},
+        {"name": "Logging with Loki", "courseName": "Grafana Loki docs", "estimatedHours": 4, "cost": 0, "sortOrder": 2},
+        {"name": "Distributed tracing", "courseName": "OpenTelemetry docs", "estimatedHours": 4, "cost": 0, "sortOrder": 3},
+        {"name": "AWS observability", "courseName": "AWS Distro for OpenTelemetry + CloudWatch", "estimatedHours": 4, "cost": 0, "sortOrder": 4},
+        {"name": "SRE concepts", "courseName": "Google SRE Book (free online)", "estimatedHours": 6, "cost": 0, "sortOrder": 5},
+        {"name": "Observability Engineering book", "courseName": "Charity Majors", "estimatedHours": 4, "cost": 40, "sortOrder": 6}
+      ]
+    },
+    {
+      "name": "GPU Infrastructure & ML Foundations",
+      "phaseNumber": 9,
+      "description": "ML fundamentals, GPU infrastructure, and distributed computing",
+      "weekStart": 43,
+      "weekEnd": 48,
+      "estimatedHours": 39,
+      "checkpoint": "Run GPU workloads on K8s with spot instances",
+      "topics": [
+        {"name": "ML fundamentals", "courseName": "Fast.ai Practical Deep Learning Part 1", "estimatedHours": 15, "cost": 0, "sortOrder": 1},
+        {"name": "GPU infrastructure", "courseName": "NVIDIA Container Toolkit docs + CUDA basics", "estimatedHours": 6, "cost": 0, "sortOrder": 2},
+        {"name": "GPU on Kubernetes", "courseName": "nvidia-device-plugin, scheduling, quotas", "estimatedHours": 6, "cost": 0, "sortOrder": 3},
+        {"name": "Cloud GPU management", "courseName": "AWS GPU instances, spot instances", "estimatedHours": 4, "cost": 0, "sortOrder": 4},
+        {"name": "Distributed computing", "courseName": "Ray documentation + tutorials", "estimatedHours": 8, "cost": 0, "sortOrder": 5}
+      ]
+    },
+    {
+      "name": "MLOps Core",
+      "phaseNumber": 10,
+      "description": "SageMaker, MLflow, experiment tracking, and model monitoring",
+      "weekStart": 49,
+      "weekEnd": 56,
+      "estimatedHours": 68,
+      "checkpoint": "Full SageMaker pipeline, pass MLS exam",
+      "topics": [
+        {"name": "SageMaker fundamentals", "courseName": "AWS ML Specialty (Udemy - Stephane Maarek)", "estimatedHours": 35, "cost": 20, "sortOrder": 1},
+        {"name": "SageMaker pipelines", "courseName": "MLOps with SageMaker (Coursera - DeepLearning.AI)", "estimatedHours": 15, "cost": 49, "sortOrder": 2},
+        {"name": "MLflow", "courseName": "Official MLflow tutorials", "estimatedHours": 8, "cost": 0, "sortOrder": 3},
+        {"name": "Weights & Biases", "courseName": "W&B official courses", "estimatedHours": 4, "cost": 0, "sortOrder": 4},
+        {"name": "Model monitoring", "courseName": "SageMaker Model Monitor + Clarify docs", "estimatedHours": 6, "cost": 0, "sortOrder": 5},
+        {"name": "AWS MLS certification exam", "courseName": "AWS", "estimatedHours": 2, "cost": 300, "sortOrder": 6}
+      ]
+    },
+    {
+      "name": "MLOps Platform & Model Serving",
+      "phaseNumber": 11,
+      "description": "Model serving, Kubeflow, workflow orchestration, and end-to-end MLOps",
+      "weekStart": 57,
+      "weekEnd": 64,
+      "estimatedHours": 44,
+      "checkpoint": "Design and defend an MLOps architecture",
+      "topics": [
+        {"name": "Model serving", "courseName": "Triton, vLLM, BentoML docs", "estimatedHours": 10, "cost": 0, "sortOrder": 1},
+        {"name": "Kubeflow", "courseName": "Kubeflow Fundamentals (Linux Foundation)", "estimatedHours": 8, "cost": 0, "sortOrder": 2},
+        {"name": "Workflow orchestration", "courseName": "Airflow or Dagster tutorials", "estimatedHours": 6, "cost": 0, "sortOrder": 3},
+        {"name": "End-to-end MLOps", "courseName": "Made With ML (madewithml.com)", "estimatedHours": 25, "cost": 0, "sortOrder": 4},
+        {"name": "Designing ML Systems book", "courseName": "Chip Huyen", "estimatedHours": 0, "cost": 50, "sortOrder": 5},
+        {"name": "Platform Engineering on K8s book", "courseName": "Manning", "estimatedHours": 0, "cost": 45, "sortOrder": 6}
+      ]
+    },
+    {
+      "name": "Portfolio & Job Prep",
+      "phaseNumber": 12,
+      "description": "GitHub portfolio, blog posts, open source, and job applications",
+      "weekStart": 65,
+      "weekEnd": 68,
+      "estimatedHours": 35,
+      "checkpoint": "GitHub portfolio + resume that tells a clear story",
+      "topics": [
+        {"name": "Build GitHub portfolio", "courseName": "Self-directed", "estimatedHours": 10, "cost": 0, "sortOrder": 1},
+        {"name": "Write 3-5 blog posts", "courseName": "Medium / Dev.to", "estimatedHours": 10, "cost": 0, "sortOrder": 2},
+        {"name": "Open source contribution", "courseName": "Pick a DevOps/MLOps tool", "estimatedHours": 5, "cost": 0, "sortOrder": 3},
+        {"name": "Resume + job applications", "courseName": "Self-directed", "estimatedHours": 10, "cost": 0, "sortOrder": 4}
+      ]
+    }
+  ]
+}

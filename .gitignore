@@ -1,0 +1,11 @@
+node_modules
+# Keep environment variables out of version control
+.env
+.env.local
+
+# Prisma generated
+/src/generated/prisma
+
+# Next.js
+/.next
+/out

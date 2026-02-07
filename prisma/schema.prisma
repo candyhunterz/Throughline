@@ -1,0 +1,142 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  image         String?
+  accounts      Account[]
+  sessions      Session[]
+  curriculums   Curriculum[]
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model Account {
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([provider, providerAccountId])
+}
+
+model Session {
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model VerificationToken {
+  identifier String
+  token      String
+  expires    DateTime
+
+  @@id([identifier, token])
+}
+
+model Curriculum {
+  id             Int       @id @default(autoincrement())
+  userId         String
+  name           String
+  description    String?
+  color          String    @default("#14b8a6")
+  icon           String?
+  status         String    @default("active")
+  startDate      DateTime?
+  weeklyHourGoal Float?
+  budget         Float?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  phases         Phase[]
+  timeLogs       TimeLog[]
+
+  @@index([userId])
+}
+
+model Phase {
+  id             Int       @id @default(autoincrement())
+  curriculumId   Int
+  name           String
+  phaseNumber    Int
+  description    String    @default("")
+  status         String    @default("not_started")
+  weekStart      Int       @default(1)
+  weekEnd        Int       @default(4)
+  estimatedHours Float     @default(0)
+  checkpoint     String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  curriculum     Curriculum @relation(fields: [curriculumId], references: [id], onDelete: Cascade)
+  topics         Topic[]
+  timeLogs       TimeLog[]
+  notes          Note[]
+
+  @@index([curriculumId])
+}
+
+model Topic {
+  id             Int      @id @default(autoincrement())
+  phaseId        Int
+  name           String
+  courseName     String?
+  resourceUrl    String?
+  estimatedHours Float?
+  cost           Float?
+  completed      Boolean  @default(false)
+  sortOrder      Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  phase          Phase    @relation(fields: [phaseId], references: [id], onDelete: Cascade)
+
+  @@index([phaseId])
+}
+
+model TimeLog {
+  id           Int        @id @default(autoincrement())
+  curriculumId Int
+  phaseId      Int?
+  date         DateTime
+  minutes      Int
+  description  String?
+  createdAt    DateTime   @default(now())
+  curriculum   Curriculum @relation(fields: [curriculumId], references: [id], onDelete: Cascade)
+  phase        Phase?     @relation(fields: [phaseId], references: [id], onDelete: SetNull)
+
+  @@index([curriculumId])
+  @@index([phaseId])
+  @@index([date])
+}
+
+model Note {
+  id        Int      @id @default(autoincrement())
+  phaseId   Int
+  content   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  phase     Phase    @relation(fields: [phaseId], references: [id], onDelete: Cascade)
+
+  @@index([phaseId])
+}
