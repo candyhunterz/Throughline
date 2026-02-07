@@ -17,6 +17,7 @@ import { Separator } from "@/components/ui/separator";
 import { Plus } from "lucide-react";
 import { createCurriculum, createCurriculumFromTemplate } from "@/actions/curriculum";
 import { TemplateBrowser } from "./template-browser";
+import { JsonTemplateImport } from "./json-template-import";
 import { toast } from "sonner";
 
 const PRESET_COLORS = [
@@ -29,7 +30,6 @@ export function NewCurriculumDialog() {
   const [isPending, startTransition] = useTransition();
   const router = useRouter();
   const [selectedColor, setSelectedColor] = useState(PRESET_COLORS[0]);
-
   function handleSubmit(formData: FormData) {
     formData.set("color", selectedColor);
     startTransition(async () => {
@@ -72,6 +72,18 @@ export function NewCurriculumDialog() {
 
         <div className="space-y-4">
           <TemplateBrowser onSelectTemplate={handleTemplate} disabled={isPending} />
+
+          <div className="relative">
+            <Separator />
+            <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 bg-background px-2 text-xs text-muted-foreground">
+              or import JSON
+            </span>
+          </div>
+
+          <JsonTemplateImport
+            onImport={handleTemplate}
+            disabled={isPending}
+          />
 
           <div className="relative">
             <Separator />
