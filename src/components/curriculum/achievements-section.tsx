@@ -92,13 +92,13 @@ function AchievementForm({
 }) {
   const [isPending, startTransition] = useTransition();
   const [type, setType] = useState(achievement?.type ?? "project");
-  const [phaseId, setPhaseId] = useState<string>(achievement?.phaseId?.toString() ?? "");
+  const [phaseId, setPhaseId] = useState<string>(achievement?.phaseId?.toString() ?? "none");
 
   const isEditing = !!achievement;
 
   function handleSubmit(formData: FormData) {
     formData.set("type", type);
-    if (phaseId) {
+    if (phaseId && phaseId !== "none") {
       formData.set("phaseId", phaseId);
     }
 
@@ -203,7 +203,7 @@ function AchievementForm({
                 <SelectValue placeholder="No phase" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="">No phase</SelectItem>
+                <SelectItem value="none">No phase</SelectItem>
                 {phases.map((p) => (
                   <SelectItem key={p.id} value={p.id.toString()}>
                     {p.name}
