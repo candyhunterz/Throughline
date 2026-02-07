@@ -4,7 +4,8 @@ import { useOptimistic, useTransition } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { toggleTopic, deleteTopic } from "@/actions/topic";
+import { EditableText } from "@/components/ui/editable-text";
+import { toggleTopic, deleteTopic, updateTopic } from "@/actions/topic";
 import { cn } from "@/lib/utils";
 import { TAG_COLORS } from "@/lib/constants";
 import { ExternalLink, Trash2, GripVertical } from "lucide-react";
@@ -31,6 +32,13 @@ export function TopicRow({ topic, curriculumId, phaseId, dragHandleProps }: Topi
     startTransition(() => deleteTopic(topic.id, curriculumId, phaseId));
   }
 
+  function handleFieldSave(field: string, value: string | number) {
+    const data: Record<string, unknown> = { [field]: value };
+    startTransition(async () => {
+      await updateTopic(topic.id, curriculumId, phaseId, data);
+    });
+  }
+
   return (
     <div className="flex items-center gap-3 p-2 rounded-md hover:bg-accent/50 group transition-colors">
       {dragHandleProps && (
@@ -50,31 +58,41 @@ export function TopicRow({ topic, curriculumId, phaseId, dragHandleProps }: Topi
       />
 
       <div className="flex-1 min-w-0">
-        <span className={cn(
+        <div className={cn(
           "text-sm transition-all",
           optimisticCompleted && "line-through text-muted-foreground"
         )}>
-          {topic.name}
-        </span>
-
-        {topic.courseName && (
-          <span className="text-xs text-muted-foreground ml-2">
-            {topic.resourceUrl ? (
-              <a
-                href={topic.resourceUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:text-primary inline-flex items-center gap-1"
-                onClick={(e) => e.stopPropagation()}
-              >
-                {topic.courseName}
-                <ExternalLink className="h-3 w-3" />
-              </a>
-            ) : (
-              topic.courseName
+          <EditableText
+            value={topic.name}
+            onSave={(val) => handleFieldSave("name", val)}
+            className={cn(
+              "text-sm",
+              optimisticCompleted && "line-through text-muted-foreground"
             )}
-          </span>
-        )}
+            inputClassName="text-sm"
+          />
+        </div>
+
+        <div className="flex items-center gap-2 mt-0.5">
+          <EditableText
+            value={topic.courseName || ""}
+            onSave={(val) => handleFieldSave("courseName", val)}
+            className="text-xs text-muted-foreground"
+            inputClassName="text-xs"
+            placeholder="Add course/resource..."
+          />
+          {topic.resourceUrl && (
+            <a
+              href={topic.resourceUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-muted-foreground hover:text-primary inline-flex items-center"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <ExternalLink className="h-3 w-3" />
+            </a>
+          )}
+        </div>
 
         {topic.tags && topic.tags.length > 0 && (
           <div className="flex gap-1 mt-1">
@@ -100,12 +118,27 @@ export function TopicRow({ topic, curriculumId, phaseId, dragHandleProps }: Topi
       </div>
 
       <div className="flex items-center gap-2 text-xs text-muted-foreground shrink-0">
-        {topic.estimatedHours != null && topic.estimatedHours > 0 && (
-          <span>{topic.estimatedHours}h</span>
-        )}
-        {topic.cost != null && topic.cost > 0 && (
-          <span>${topic.cost}</span>
-        )}
+        <EditableText
+          value={topic.estimatedHours != null && topic.estimatedHours > 0 ? String(topic.estimatedHours) : ""}
+          onSave={(val) => handleFieldSave("estimatedHours", val ? Number(val) : 0)}
+          className="text-xs text-muted-foreground"
+          inputClassName="text-xs w-12"
+          placeholder="hrs"
+          type="number"
+          min={0}
+          step={0.5}
+        />
+        {topic.estimatedHours != null && topic.estimatedHours > 0 && <span>h</span>}
+        <EditableText
+          value={topic.cost != null && topic.cost > 0 ? String(topic.cost) : ""}
+          onSave={(val) => handleFieldSave("cost", val ? Number(val) : 0)}
+          className="text-xs text-muted-foreground"
+          inputClassName="text-xs w-14"
+          placeholder="cost"
+          type="number"
+          min={0}
+        />
+        {topic.cost != null && topic.cost > 0 && <span>$</span>}
         <Button
           variant="ghost"
           size="icon"
