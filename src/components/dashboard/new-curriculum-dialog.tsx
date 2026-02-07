@@ -14,10 +14,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
-import { Plus, Sparkles } from "lucide-react";
+import { Plus } from "lucide-react";
 import { createCurriculum, createCurriculumFromTemplate } from "@/actions/curriculum";
+import { TemplateBrowser } from "./template-browser";
 import { toast } from "sonner";
-import devopsMlopsTemplate from "@/lib/templates/devops-mlops.json";
 
 const PRESET_COLORS = [
   "#14b8a6", "#3b82f6", "#8b5cf6", "#ec4899",
@@ -44,11 +44,11 @@ export function NewCurriculumDialog() {
     });
   }
 
-  function handleTemplate() {
+  function handleTemplate(templateData: Parameters<typeof createCurriculumFromTemplate>[0]) {
     startTransition(async () => {
       try {
-        const result = await createCurriculumFromTemplate(devopsMlopsTemplate);
-        toast.success("DevOps/MLOps curriculum created from template");
+        const result = await createCurriculumFromTemplate(templateData);
+        toast.success(`${templateData.name} curriculum created from template`);
         setOpen(false);
         router.push(`/curriculum/${result.id}`);
       } catch {
@@ -65,21 +65,13 @@ export function NewCurriculumDialog() {
           New Curriculum
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-lg max-h-[85vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="font-mono">New Curriculum</DialogTitle>
         </DialogHeader>
 
         <div className="space-y-4">
-          <Button
-            variant="outline"
-            className="w-full justify-start gap-2"
-            onClick={handleTemplate}
-            disabled={isPending}
-          >
-            <Sparkles className="h-4 w-4 text-primary" />
-            Start from DevOps/MLOps template
-          </Button>
+          <TemplateBrowser onSelectTemplate={handleTemplate} disabled={isPending} />
 
           <div className="relative">
             <Separator />
@@ -111,7 +103,7 @@ export function NewCurriculumDialog() {
                     <button
                       key={color}
                       type="button"
-                      className={`h-6 w-6 rounded-full border-2 transition-transform ${
+                      className={`h-8 w-8 rounded-full border-2 transition-transform ${
                         selectedColor === color ? "border-foreground scale-110" : "border-transparent"
                       }`}
                       style={{ backgroundColor: color }}

@@ -4,8 +4,8 @@ import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Card } from "@/components/ui/card";
-import { Plus, Trash2, Pencil, X, Eye, Code } from "lucide-react";
-import { createNote, updateNote, deleteNote } from "@/actions/note";
+import { Plus, Trash2, Pencil, X, Eye, Code, Pin } from "lucide-react";
+import { createNote, updateNote, deleteNote, toggleNotePin } from "@/actions/note";
 import { format } from "date-fns";
 import { toast } from "sonner";
 import ReactMarkdown from "react-markdown";
@@ -60,6 +60,13 @@ export function NotesSection({ notes, curriculumId, phaseId }: NotesSectionProps
     startTransition(async () => {
       await deleteNote(noteId, phaseId, curriculumId);
       toast.success("Note deleted");
+    });
+  }
+
+  function handleTogglePin(noteId: number) {
+    startTransition(async () => {
+      await toggleNotePin(noteId, phaseId, curriculumId);
+      toast.success("Pin toggled");
     });
   }
 
@@ -129,7 +136,7 @@ export function NotesSection({ notes, curriculumId, phaseId }: NotesSectionProps
       ) : (
         <div className="space-y-3">
           {notes.map((note) => (
-            <Card key={note.id} className="p-4 group">
+            <Card key={note.id} className={`p-4 group ${note.pinned ? "border-primary/30 bg-primary/5" : ""}`}>
               {editingId === note.id ? (
                 <div>
                   <Textarea
@@ -147,7 +154,7 @@ export function NotesSection({ notes, curriculumId, phaseId }: NotesSectionProps
                 </div>
               ) : (
                 <div>
-                  <div className="prose prose-sm prose-invert max-w-none mb-2">
+                  <div className="prose prose-sm prose-invert max-w-none mb-2 overflow-x-auto">
                     <ReactMarkdown remarkPlugins={[remarkGfm]}>{note.content}</ReactMarkdown>
                   </div>
                   <div className="flex items-center justify-between">
@@ -155,7 +162,10 @@ export function NotesSection({ notes, curriculumId, phaseId }: NotesSectionProps
                       {format(new Date(note.createdAt), "MMM d, yyyy 'at' h:mm a")}
                       {note.updatedAt > note.createdAt && " (edited)"}
                     </span>
-                    <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <div className="flex gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                      <Button variant="ghost" size="icon" className={`h-6 w-6 ${note.pinned ? "opacity-100 text-primary" : ""}`} onClick={() => handleTogglePin(note.id)} title={note.pinned ? "Unpin" : "Pin"}>
+                        <Pin className="h-3 w-3" />
+                      </Button>
                       <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => startEditing(note)}>
                         <Pencil className="h-3 w-3" />
                       </Button>

@@ -1,0 +1,150 @@
+{
+  "name": "Data Science",
+  "description": "Complete data science path from Python and statistics to machine learning, deep learning, and MLOps",
+  "color": "#8b5cf6",
+  "icon": "\ud83d\udcca",
+  "weeklyHourGoal": 14,
+  "budget": 1200,
+  "phases": [
+    {
+      "name": "Python for Data Science",
+      "phaseNumber": 1,
+      "description": "Python programming, Jupyter notebooks, and essential libraries",
+      "weekStart": 1,
+      "weekEnd": 5,
+      "estimatedHours": 50,
+      "checkpoint": "Complete 5 Python data analysis scripts with clean, documented code",
+      "topics": [
+        {"name": "Python fundamentals", "courseName": "Python for Everybody (Coursera - Dr. Chuck)", "estimatedHours": 12, "cost": 0, "sortOrder": 1},
+        {"name": "Python data structures", "courseName": "Python Data Structures (Coursera)", "estimatedHours": 8, "cost": 0, "sortOrder": 2},
+        {"name": "Jupyter & environments", "courseName": "Jupyter Notebook Tutorial (DataCamp)", "estimatedHours": 4, "cost": 0, "sortOrder": 3},
+        {"name": "NumPy", "courseName": "NumPy Official Tutorial + freeCodeCamp", "estimatedHours": 8, "cost": 0, "sortOrder": 4},
+        {"name": "Object-oriented Python", "courseName": "OOP in Python (Real Python)", "estimatedHours": 6, "cost": 0, "sortOrder": 5},
+        {"name": "Python best practices", "courseName": "Effective Python (book - Brett Slatkin)", "estimatedHours": 6, "cost": 35, "sortOrder": 6},
+        {"name": "Git for data science", "courseName": "Git Complete (Udemy)", "estimatedHours": 6, "cost": 15, "sortOrder": 7}
+      ]
+    },
+    {
+      "name": "Statistics & Probability",
+      "phaseNumber": 2,
+      "description": "Descriptive statistics, probability, inference, and hypothesis testing",
+      "weekStart": 6,
+      "weekEnd": 10,
+      "estimatedHours": 50,
+      "checkpoint": "Perform a complete statistical analysis on a real-world dataset",
+      "topics": [
+        {"name": "Descriptive statistics", "courseName": "Statistics Foundations (Khan Academy)", "estimatedHours": 8, "cost": 0, "sortOrder": 1},
+        {"name": "Probability theory", "courseName": "Probability (Khan Academy + MIT OCW)", "estimatedHours": 10, "cost": 0, "sortOrder": 2},
+        {"name": "Statistical inference", "courseName": "Inferential Statistics (Coursera - Duke)", "estimatedHours": 10, "cost": 0, "sortOrder": 3},
+        {"name": "Hypothesis testing", "courseName": "Statistics with Python (Coursera - Michigan)", "estimatedHours": 8, "cost": 0, "sortOrder": 4},
+        {"name": "Bayesian thinking", "courseName": "Bayesian Statistics (Coursera)", "estimatedHours": 6, "cost": 0, "sortOrder": 5},
+        {"name": "Linear algebra essentials", "courseName": "3Blue1Brown Essence of Linear Algebra + Khan Academy", "estimatedHours": 8, "cost": 0, "sortOrder": 6}
+      ]
+    },
+    {
+      "name": "Data Manipulation & Visualization",
+      "phaseNumber": 3,
+      "description": "Pandas, SQL, data cleaning, and visualization with Matplotlib and Seaborn",
+      "weekStart": 11,
+      "weekEnd": 15,
+      "estimatedHours": 45,
+      "checkpoint": "Clean and visualize a messy real-world dataset, producing publication-quality plots",
+      "topics": [
+        {"name": "Pandas fundamentals", "courseName": "Python for Data Analysis (book - Wes McKinney)", "estimatedHours": 10, "cost": 40, "sortOrder": 1},
+        {"name": "Advanced Pandas", "courseName": "Pandas Documentation + Kaggle Learn", "estimatedHours": 6, "cost": 0, "sortOrder": 2},
+        {"name": "SQL for data science", "courseName": "SQL for Data Science (Coursera - UC Davis)", "estimatedHours": 8, "cost": 0, "sortOrder": 3},
+        {"name": "Data cleaning", "courseName": "Data Cleaning with Python (Kaggle Learn)", "estimatedHours": 6, "cost": 0, "sortOrder": 4},
+        {"name": "Matplotlib & Seaborn", "courseName": "Data Visualization with Python (Coursera - IBM)", "estimatedHours": 8, "cost": 0, "sortOrder": 5},
+        {"name": "Plotly & dashboards", "courseName": "Plotly + Streamlit tutorials", "estimatedHours": 4, "cost": 0, "sortOrder": 6},
+        {"name": "Web scraping", "courseName": "Beautiful Soup + Scrapy docs", "estimatedHours": 3, "cost": 0, "sortOrder": 7}
+      ]
+    },
+    {
+      "name": "Machine Learning",
+      "phaseNumber": 4,
+      "description": "Supervised and unsupervised learning, feature engineering, model evaluation",
+      "weekStart": 16,
+      "weekEnd": 22,
+      "estimatedHours": 65,
+      "checkpoint": "Achieve top 20% on a Kaggle competition with well-documented approach",
+      "topics": [
+        {"name": "ML fundamentals", "courseName": "Machine Learning (Coursera - Andrew Ng)", "estimatedHours": 15, "cost": 0, "sortOrder": 1},
+        {"name": "Scikit-learn", "courseName": "Hands-On ML with Scikit-Learn (book - Aurelien Geron)", "estimatedHours": 15, "cost": 50, "sortOrder": 2},
+        {"name": "Feature engineering", "courseName": "Feature Engineering for ML (Kaggle Learn)", "estimatedHours": 6, "cost": 0, "sortOrder": 3},
+        {"name": "Model evaluation", "courseName": "Cross-validation, metrics (scikit-learn docs)", "estimatedHours": 6, "cost": 0, "sortOrder": 4},
+        {"name": "Ensemble methods", "courseName": "XGBoost + LightGBM documentation", "estimatedHours": 8, "cost": 0, "sortOrder": 5},
+        {"name": "Unsupervised learning", "courseName": "Clustering, PCA (scikit-learn)", "estimatedHours": 6, "cost": 0, "sortOrder": 6},
+        {"name": "Kaggle competitions", "courseName": "Kaggle practice competitions", "estimatedHours": 9, "cost": 0, "sortOrder": 7}
+      ]
+    },
+    {
+      "name": "Deep Learning",
+      "phaseNumber": 5,
+      "description": "Neural networks, CNNs, RNNs, transformers with PyTorch",
+      "weekStart": 23,
+      "weekEnd": 30,
+      "estimatedHours": 70,
+      "checkpoint": "Train and deploy a custom neural network achieving state-of-art accuracy on a benchmark",
+      "topics": [
+        {"name": "Neural network fundamentals", "courseName": "Deep Learning Specialization (Coursera - Andrew Ng)", "estimatedHours": 20, "cost": 49, "sortOrder": 1},
+        {"name": "PyTorch", "courseName": "PyTorch Official Tutorials", "estimatedHours": 12, "cost": 0, "sortOrder": 2},
+        {"name": "CNNs & image classification", "courseName": "Fast.ai Practical Deep Learning Part 1", "estimatedHours": 12, "cost": 0, "sortOrder": 3},
+        {"name": "RNNs & sequence models", "courseName": "Sequence Models (Coursera - deeplearning.ai)", "estimatedHours": 8, "cost": 0, "sortOrder": 4},
+        {"name": "Transformers & attention", "courseName": "Hugging Face NLP Course", "estimatedHours": 10, "cost": 0, "sortOrder": 5},
+        {"name": "Transfer learning", "courseName": "Fast.ai Part 2 + PyTorch tutorials", "estimatedHours": 8, "cost": 0, "sortOrder": 6}
+      ]
+    },
+    {
+      "name": "NLP & Computer Vision",
+      "phaseNumber": 6,
+      "description": "Natural language processing, computer vision, and generative AI applications",
+      "weekStart": 31,
+      "weekEnd": 36,
+      "estimatedHours": 50,
+      "checkpoint": "Build an end-to-end NLP or CV application with a custom model",
+      "topics": [
+        {"name": "NLP fundamentals", "courseName": "NLP Specialization (Coursera - deeplearning.ai)", "estimatedHours": 12, "cost": 49, "sortOrder": 1},
+        {"name": "Hugging Face ecosystem", "courseName": "Hugging Face Course (huggingface.co)", "estimatedHours": 8, "cost": 0, "sortOrder": 2},
+        {"name": "LLM fine-tuning", "courseName": "LoRA / PEFT tutorials", "estimatedHours": 6, "cost": 0, "sortOrder": 3},
+        {"name": "Computer vision", "courseName": "CS231n Stanford (YouTube) + OpenCV", "estimatedHours": 10, "cost": 0, "sortOrder": 4},
+        {"name": "Object detection", "courseName": "YOLO + Detectron2 tutorials", "estimatedHours": 6, "cost": 0, "sortOrder": 5},
+        {"name": "Generative models", "courseName": "Diffusion models + GANs overview", "estimatedHours": 8, "cost": 0, "sortOrder": 6}
+      ]
+    },
+    {
+      "name": "MLOps & Production",
+      "phaseNumber": 7,
+      "description": "Model deployment, experiment tracking, pipelines, and monitoring",
+      "weekStart": 37,
+      "weekEnd": 42,
+      "estimatedHours": 45,
+      "checkpoint": "Deploy a model with automated retraining pipeline and monitoring dashboard",
+      "topics": [
+        {"name": "MLflow experiment tracking", "courseName": "MLflow Official Tutorials", "estimatedHours": 6, "cost": 0, "sortOrder": 1},
+        {"name": "Model deployment", "courseName": "FastAPI + Docker model serving", "estimatedHours": 8, "cost": 0, "sortOrder": 2},
+        {"name": "ML pipelines", "courseName": "Airflow / Prefect for ML (docs)", "estimatedHours": 8, "cost": 0, "sortOrder": 3},
+        {"name": "Docker for data science", "courseName": "Docker for Data Science (Udemy)", "estimatedHours": 6, "cost": 15, "sortOrder": 4},
+        {"name": "Cloud ML services", "courseName": "AWS SageMaker / GCP Vertex AI basics", "estimatedHours": 8, "cost": 0, "sortOrder": 5},
+        {"name": "Model monitoring", "courseName": "Evidently AI + Whylogs docs", "estimatedHours": 5, "cost": 0, "sortOrder": 6},
+        {"name": "Data versioning", "courseName": "DVC (Data Version Control) docs", "estimatedHours": 4, "cost": 0, "sortOrder": 7}
+      ]
+    },
+    {
+      "name": "Portfolio & Job Prep",
+      "phaseNumber": 8,
+      "description": "Capstone projects, Kaggle profile, blog posts, and job applications",
+      "weekStart": 43,
+      "weekEnd": 47,
+      "estimatedHours": 40,
+      "checkpoint": "Portfolio with 3+ projects, active Kaggle profile, and completed interviews",
+      "topics": [
+        {"name": "Capstone project 1", "courseName": "End-to-end ML project (self-directed)", "estimatedHours": 12, "cost": 0, "sortOrder": 1},
+        {"name": "Capstone project 2", "courseName": "Deep learning application (self-directed)", "estimatedHours": 10, "cost": 0, "sortOrder": 2},
+        {"name": "Kaggle profile building", "courseName": "Kaggle competitions + notebooks", "estimatedHours": 5, "cost": 0, "sortOrder": 3},
+        {"name": "Technical blog posts", "courseName": "Medium / Towards Data Science", "estimatedHours": 5, "cost": 0, "sortOrder": 4},
+        {"name": "GitHub portfolio", "courseName": "Self-directed", "estimatedHours": 3, "cost": 0, "sortOrder": 5},
+        {"name": "Interview prep", "courseName": "Ace the Data Science Interview (book)", "estimatedHours": 5, "cost": 40, "sortOrder": 6}
+      ]
+    }
+  ]
+}

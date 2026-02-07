@@ -37,7 +37,7 @@ export function PhaseHeader({ phase, curriculumId, curriculumName, curriculumCol
         Back to {curriculumName}
       </Link>
 
-      <div className="flex items-start justify-between gap-4">
+      <div className="space-y-3">
         <div>
           <div className="flex items-center gap-2 mb-1">
             <span
@@ -56,7 +56,7 @@ export function PhaseHeader({ phase, curriculumId, curriculumName, curriculumCol
         </div>
 
         <Select value={phase.status} onValueChange={handleStatusChange} disabled={isPending}>
-          <SelectTrigger className="w-36">
+          <SelectTrigger className="w-full sm:w-36">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

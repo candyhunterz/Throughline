@@ -14,11 +14,14 @@ export async function createTopic(phaseId: number, curriculumId: number, formDat
   if (!curriculum) throw new Error("Not authorized");
 
   const raw = Object.fromEntries(formData);
+  const tagsRaw = formData.get("tags");
+  const tags = tagsRaw ? JSON.parse(tagsRaw as string) : [];
   const parsed = topicSchema.parse({
     ...raw,
     resourceUrl: raw.resourceUrl || undefined,
     estimatedHours: raw.estimatedHours || undefined,
     cost: raw.cost || undefined,
+    tags,
   });
 
   const maxOrder = await prisma.topic.findFirst({

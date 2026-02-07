@@ -9,8 +9,9 @@ export default auth((req) => {
 
   const isAuthRoute = pathname.startsWith("/api/auth");
   const isLoginPage = pathname === "/login";
+  const isShareRoute = pathname.startsWith("/share/");
 
-  if (isAuthRoute) return;
+  if (isAuthRoute || isShareRoute) return;
 
   if (!isLoggedIn && !isLoginPage) {
     return Response.redirect(new URL("/login", req.nextUrl));
@@ -22,5 +23,5 @@ export default auth((req) => {
 });
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|sw\\.js|manifest\\.json|icons/).*)"],
 };

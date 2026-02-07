@@ -1,0 +1,151 @@
+{
+  "name": "Web Development",
+  "description": "Complete full-stack web development path from HTML/CSS to React, Node.js, and deployment",
+  "color": "#3b82f6",
+  "icon": "\ud83d\udcbb",
+  "weeklyHourGoal": 12,
+  "budget": 800,
+  "phases": [
+    {
+      "name": "HTML & CSS Foundations",
+      "phaseNumber": 1,
+      "description": "Semantic HTML, modern CSS, Flexbox, Grid, and responsive design",
+      "weekStart": 1,
+      "weekEnd": 4,
+      "estimatedHours": 40,
+      "checkpoint": "Build a responsive multi-page portfolio site from scratch",
+      "topics": [
+        {"name": "Semantic HTML", "courseName": "HTML & CSS Full Course (freeCodeCamp)", "estimatedHours": 6, "cost": 0, "sortOrder": 1},
+        {"name": "CSS fundamentals", "courseName": "CSS Complete Guide (Udemy - Maximilian)", "estimatedHours": 10, "cost": 15, "sortOrder": 2},
+        {"name": "Flexbox & Grid", "courseName": "CSS Grid & Flexbox (Wes Bos)", "estimatedHours": 8, "cost": 0, "sortOrder": 3},
+        {"name": "Responsive design", "courseName": "Responsive Web Design (freeCodeCamp)", "estimatedHours": 8, "cost": 0, "sortOrder": 4},
+        {"name": "CSS animations", "courseName": "CSS Animations and Transitions (Kevin Powell YouTube)", "estimatedHours": 4, "cost": 0, "sortOrder": 5},
+        {"name": "Accessibility basics", "courseName": "Web Accessibility (Udacity)", "estimatedHours": 4, "cost": 0, "sortOrder": 6}
+      ]
+    },
+    {
+      "name": "JavaScript Fundamentals",
+      "phaseNumber": 2,
+      "description": "Core JavaScript, ES6+, DOM manipulation, async programming, and TypeScript",
+      "weekStart": 5,
+      "weekEnd": 10,
+      "estimatedHours": 60,
+      "checkpoint": "Build an interactive web app with API calls and local storage",
+      "topics": [
+        {"name": "JavaScript basics", "courseName": "JavaScript Complete Guide (Udemy - Maximilian)", "estimatedHours": 15, "cost": 15, "sortOrder": 1},
+        {"name": "ES6+ features", "courseName": "ES6 for Everyone (Wes Bos)", "estimatedHours": 8, "cost": 0, "sortOrder": 2},
+        {"name": "DOM manipulation", "courseName": "JavaScript DOM Crash Course (Traversy Media)", "estimatedHours": 6, "cost": 0, "sortOrder": 3},
+        {"name": "Async JavaScript", "courseName": "Promises, Async/Await (javascript.info)", "estimatedHours": 8, "cost": 0, "sortOrder": 4},
+        {"name": "TypeScript essentials", "courseName": "TypeScript for Beginners (Academind)", "estimatedHours": 12, "cost": 15, "sortOrder": 5},
+        {"name": "Testing with Jest", "courseName": "JavaScript Testing Introduction (Academind)", "estimatedHours": 6, "cost": 0, "sortOrder": 6},
+        {"name": "Data structures & algorithms", "courseName": "JavaScript Algorithms (freeCodeCamp)", "estimatedHours": 5, "cost": 0, "sortOrder": 7}
+      ]
+    },
+    {
+      "name": "React & Modern Frontend",
+      "phaseNumber": 3,
+      "description": "React fundamentals, hooks, state management, routing, and Next.js",
+      "weekStart": 11,
+      "weekEnd": 16,
+      "estimatedHours": 55,
+      "checkpoint": "Build a full-featured SPA with authentication and state management",
+      "topics": [
+        {"name": "React fundamentals", "courseName": "React Complete Guide (Udemy - Maximilian)", "estimatedHours": 15, "cost": 15, "sortOrder": 1},
+        {"name": "React hooks deep dive", "courseName": "Epic React (Kent C. Dodds)", "estimatedHours": 10, "cost": 0, "sortOrder": 2},
+        {"name": "State management", "courseName": "Zustand / React Query tutorials", "estimatedHours": 6, "cost": 0, "sortOrder": 3},
+        {"name": "React Router", "courseName": "React Router v6 docs", "estimatedHours": 4, "cost": 0, "sortOrder": 4},
+        {"name": "Tailwind CSS", "courseName": "Tailwind CSS Official Docs + YouTube", "estimatedHours": 6, "cost": 0, "sortOrder": 5},
+        {"name": "Next.js fundamentals", "courseName": "Next.js Official Learn Course", "estimatedHours": 10, "cost": 0, "sortOrder": 6},
+        {"name": "Testing React", "courseName": "Testing Library docs + Vitest", "estimatedHours": 4, "cost": 0, "sortOrder": 7}
+      ]
+    },
+    {
+      "name": "Node.js & Backend",
+      "phaseNumber": 4,
+      "description": "Node.js, Express, REST APIs, authentication, and file handling",
+      "weekStart": 17,
+      "weekEnd": 22,
+      "estimatedHours": 50,
+      "checkpoint": "Build a secure REST API with authentication and file uploads",
+      "topics": [
+        {"name": "Node.js fundamentals", "courseName": "Node.js Complete Guide (Udemy - Maximilian)", "estimatedHours": 12, "cost": 15, "sortOrder": 1},
+        {"name": "Express.js", "courseName": "Express.js official docs + tutorials", "estimatedHours": 8, "cost": 0, "sortOrder": 2},
+        {"name": "REST API design", "courseName": "RESTful API Design Best Practices", "estimatedHours": 6, "cost": 0, "sortOrder": 3},
+        {"name": "Authentication & JWT", "courseName": "Auth0 / Passport.js docs", "estimatedHours": 8, "cost": 0, "sortOrder": 4},
+        {"name": "File uploads & streams", "courseName": "Multer + Node streams", "estimatedHours": 4, "cost": 0, "sortOrder": 5},
+        {"name": "Validation & error handling", "courseName": "Zod + Express error patterns", "estimatedHours": 4, "cost": 0, "sortOrder": 6},
+        {"name": "API documentation", "courseName": "Swagger / OpenAPI docs", "estimatedHours": 3, "cost": 0, "sortOrder": 7},
+        {"name": "WebSockets", "courseName": "Socket.io official tutorial", "estimatedHours": 5, "cost": 0, "sortOrder": 8}
+      ]
+    },
+    {
+      "name": "Databases & ORMs",
+      "phaseNumber": 5,
+      "description": "SQL, PostgreSQL, MongoDB, Prisma ORM, and database design",
+      "weekStart": 23,
+      "weekEnd": 27,
+      "estimatedHours": 40,
+      "checkpoint": "Design and implement a normalized database schema with migrations",
+      "topics": [
+        {"name": "SQL fundamentals", "courseName": "SQL Complete Course (freeCodeCamp)", "estimatedHours": 8, "cost": 0, "sortOrder": 1},
+        {"name": "PostgreSQL", "courseName": "PostgreSQL Tutorial (Neon / Supabase docs)", "estimatedHours": 8, "cost": 0, "sortOrder": 2},
+        {"name": "Database design", "courseName": "Database Design for Mere Mortals (book)", "estimatedHours": 6, "cost": 30, "sortOrder": 3},
+        {"name": "Prisma ORM", "courseName": "Prisma Official Docs + Tutorials", "estimatedHours": 8, "cost": 0, "sortOrder": 4},
+        {"name": "MongoDB basics", "courseName": "MongoDB University Free Course", "estimatedHours": 6, "cost": 0, "sortOrder": 5},
+        {"name": "Redis caching", "courseName": "Redis Crash Course (Traversy Media)", "estimatedHours": 4, "cost": 0, "sortOrder": 6}
+      ]
+    },
+    {
+      "name": "Testing & Quality",
+      "phaseNumber": 6,
+      "description": "Unit testing, integration testing, E2E testing, CI/CD basics",
+      "weekStart": 28,
+      "weekEnd": 31,
+      "estimatedHours": 30,
+      "checkpoint": "Achieve 80% test coverage on a full-stack project with CI pipeline",
+      "topics": [
+        {"name": "Unit testing with Vitest", "courseName": "Vitest docs + Testing JavaScript", "estimatedHours": 6, "cost": 0, "sortOrder": 1},
+        {"name": "Integration testing", "courseName": "Supertest + API testing patterns", "estimatedHours": 6, "cost": 0, "sortOrder": 2},
+        {"name": "E2E with Playwright", "courseName": "Playwright Official Docs", "estimatedHours": 8, "cost": 0, "sortOrder": 3},
+        {"name": "CI/CD with GitHub Actions", "courseName": "GitHub Actions Quickstart", "estimatedHours": 4, "cost": 0, "sortOrder": 4},
+        {"name": "Linting & formatting", "courseName": "ESLint + Prettier setup guides", "estimatedHours": 2, "cost": 0, "sortOrder": 5},
+        {"name": "Performance testing", "courseName": "Lighthouse + Web Vitals docs", "estimatedHours": 4, "cost": 0, "sortOrder": 6}
+      ]
+    },
+    {
+      "name": "Deployment & DevOps Basics",
+      "phaseNumber": 7,
+      "description": "Cloud deployment, Docker basics, DNS, SSL, and monitoring",
+      "weekStart": 32,
+      "weekEnd": 35,
+      "estimatedHours": 30,
+      "checkpoint": "Deploy a full-stack app with HTTPS, monitoring, and automated deploys",
+      "topics": [
+        {"name": "Vercel / Netlify deployment", "courseName": "Vercel docs + Netlify tutorials", "estimatedHours": 4, "cost": 0, "sortOrder": 1},
+        {"name": "Docker for developers", "courseName": "Docker Getting Started (official docs)", "estimatedHours": 8, "cost": 0, "sortOrder": 2},
+        {"name": "Linux server basics", "courseName": "Linux Command Line Basics", "estimatedHours": 4, "cost": 0, "sortOrder": 3},
+        {"name": "DNS & domains", "courseName": "DNS explained + Cloudflare docs", "estimatedHours": 3, "cost": 15, "sortOrder": 4},
+        {"name": "SSL & security", "courseName": "OWASP Top 10 + Let's Encrypt", "estimatedHours": 4, "cost": 0, "sortOrder": 5},
+        {"name": "Monitoring basics", "courseName": "Sentry + Uptime monitoring setup", "estimatedHours": 3, "cost": 0, "sortOrder": 6},
+        {"name": "AWS / GCP basics", "courseName": "AWS Free Tier tutorials", "estimatedHours": 4, "cost": 0, "sortOrder": 7}
+      ]
+    },
+    {
+      "name": "Portfolio & Job Prep",
+      "phaseNumber": 8,
+      "description": "Build portfolio projects, contribute to open source, prepare for interviews",
+      "weekStart": 36,
+      "weekEnd": 40,
+      "estimatedHours": 40,
+      "checkpoint": "Portfolio with 3+ polished projects and completed mock interviews",
+      "topics": [
+        {"name": "Build capstone project", "courseName": "Self-directed full-stack app", "estimatedHours": 15, "cost": 0, "sortOrder": 1},
+        {"name": "Portfolio website", "courseName": "Self-directed", "estimatedHours": 5, "cost": 0, "sortOrder": 2},
+        {"name": "Open source contribution", "courseName": "First Timers Only / Good First Issues", "estimatedHours": 5, "cost": 0, "sortOrder": 3},
+        {"name": "Technical blog posts", "courseName": "Dev.to / Hashnode", "estimatedHours": 5, "cost": 0, "sortOrder": 4},
+        {"name": "Interview prep", "courseName": "Frontend Interview Handbook", "estimatedHours": 5, "cost": 0, "sortOrder": 5},
+        {"name": "Resume & LinkedIn", "courseName": "Self-directed", "estimatedHours": 5, "cost": 0, "sortOrder": 6}
+      ]
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 "use server";
 
+import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth-helpers";
 import { revalidatePath } from "next/cache";
@@ -136,4 +137,25 @@ export async function deleteCurriculum(id: number) {
   });
 
   revalidatePath("/");
+}
+
+export async function toggleShareLink(curriculumId: number): Promise<{ shareToken: string | null }> {
+  const userId = await requireAuth();
+
+  const curriculum = await prisma.curriculum.findFirst({
+    where: { id: curriculumId, userId },
+    select: { shareToken: true },
+  });
+
+  if (!curriculum) throw new Error("Curriculum not found");
+
+  const newToken = curriculum.shareToken ? null : crypto.randomUUID();
+
+  await prisma.curriculum.updateMany({
+    where: { id: curriculumId, userId },
+    data: { shareToken: newToken },
+  });
+
+  revalidatePath(`/curriculum/${curriculumId}`);
+  return { shareToken: newToken };
 }

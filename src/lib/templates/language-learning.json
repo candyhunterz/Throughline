@@ -1,0 +1,113 @@
+{
+  "name": "Language Learning",
+  "description": "Structured language learning path from basics and alphabet through grammar, reading, listening, speaking, and immersion",
+  "color": "#ec4899",
+  "icon": "\ud83c\udf0d",
+  "weeklyHourGoal": 10,
+  "budget": 500,
+  "phases": [
+    {
+      "name": "Basics & Alphabet",
+      "phaseNumber": 1,
+      "description": "Writing system, pronunciation, basic greetings, numbers, and survival phrases",
+      "weekStart": 1,
+      "weekEnd": 4,
+      "estimatedHours": 35,
+      "checkpoint": "Read and write the alphabet, introduce yourself, and order food",
+      "topics": [
+        {"name": "Writing system & alphabet", "courseName": "Duolingo + Writing Practice Sheets", "estimatedHours": 8, "cost": 0, "sortOrder": 1},
+        {"name": "Pronunciation fundamentals", "courseName": "Pimsleur Level 1 (Audible)", "estimatedHours": 8, "cost": 15, "sortOrder": 2},
+        {"name": "Basic greetings & introductions", "courseName": "Language Transfer (podcast/app)", "estimatedHours": 5, "cost": 0, "sortOrder": 3},
+        {"name": "Numbers & counting", "courseName": "Anki flashcard deck", "estimatedHours": 3, "cost": 0, "sortOrder": 4},
+        {"name": "Survival phrases", "courseName": "Glossika Free Trial + Phrasebook", "estimatedHours": 5, "cost": 0, "sortOrder": 5},
+        {"name": "First 200 vocabulary words", "courseName": "Anki + Memrise frequency list", "estimatedHours": 6, "cost": 0, "sortOrder": 6}
+      ]
+    },
+    {
+      "name": "Grammar Foundations",
+      "phaseNumber": 2,
+      "description": "Core grammar patterns, verb conjugation, sentence structure, and tenses",
+      "weekStart": 5,
+      "weekEnd": 10,
+      "estimatedHours": 50,
+      "checkpoint": "Form correct sentences in present, past, and future tenses",
+      "topics": [
+        {"name": "Basic sentence structure", "courseName": "Assimil With Ease (book + audio)", "estimatedHours": 10, "cost": 40, "sortOrder": 1},
+        {"name": "Verb conjugation", "courseName": "Conjugation drills + Verbix", "estimatedHours": 8, "cost": 0, "sortOrder": 2},
+        {"name": "Present tense mastery", "courseName": "Grammar workbook + italki practice", "estimatedHours": 8, "cost": 0, "sortOrder": 3},
+        {"name": "Past & future tenses", "courseName": "Grammar workbook + Anki", "estimatedHours": 8, "cost": 0, "sortOrder": 4},
+        {"name": "Common expressions & idioms", "courseName": "LingQ / Clozemaster", "estimatedHours": 6, "cost": 0, "sortOrder": 5},
+        {"name": "Vocabulary expansion (500 words)", "courseName": "Anki spaced repetition", "estimatedHours": 10, "cost": 0, "sortOrder": 6}
+      ]
+    },
+    {
+      "name": "Reading Skills",
+      "phaseNumber": 3,
+      "description": "Graded readers, short stories, news articles, and extensive reading practice",
+      "weekStart": 11,
+      "weekEnd": 16,
+      "estimatedHours": 45,
+      "checkpoint": "Read a graded reader cover to cover and summarize key points",
+      "topics": [
+        {"name": "Graded readers Level 1", "courseName": "Graded Reader Series (publisher varies)", "estimatedHours": 10, "cost": 20, "sortOrder": 1},
+        {"name": "Children's books & comics", "courseName": "Local library + online resources", "estimatedHours": 8, "cost": 0, "sortOrder": 2},
+        {"name": "News in slow target language", "courseName": "News in Slow (podcast/website)", "estimatedHours": 8, "cost": 15, "sortOrder": 3},
+        {"name": "Graded readers Level 2", "courseName": "Graded Reader Series Level 2", "estimatedHours": 10, "cost": 20, "sortOrder": 4},
+        {"name": "Vocabulary from context", "courseName": "LingQ / Readlang", "estimatedHours": 5, "cost": 0, "sortOrder": 5},
+        {"name": "Advanced grammar in reading", "courseName": "Grammar reference + reading practice", "estimatedHours": 4, "cost": 0, "sortOrder": 6}
+      ]
+    },
+    {
+      "name": "Listening Comprehension",
+      "phaseNumber": 4,
+      "description": "Podcasts, YouTube channels, TV shows with subtitles, and dictation exercises",
+      "weekStart": 17,
+      "weekEnd": 22,
+      "estimatedHours": 45,
+      "checkpoint": "Understand a podcast episode for learners without subtitles",
+      "topics": [
+        {"name": "Beginner podcasts", "courseName": "LanguagePod101 / InnerFrench / similar", "estimatedHours": 10, "cost": 15, "sortOrder": 1},
+        {"name": "YouTube comprehensible input", "courseName": "Dreaming Spanish / Easy Languages / similar", "estimatedHours": 10, "cost": 0, "sortOrder": 2},
+        {"name": "TV shows with subtitles", "courseName": "Netflix + Language Reactor extension", "estimatedHours": 10, "cost": 0, "sortOrder": 3},
+        {"name": "Dictation exercises", "courseName": "Dictation practice (Speechling)", "estimatedHours": 5, "cost": 0, "sortOrder": 4},
+        {"name": "Music & lyrics", "courseName": "Spotify + LyricsTraining", "estimatedHours": 5, "cost": 0, "sortOrder": 5},
+        {"name": "Intermediate podcasts", "courseName": "Intermediate-level target language podcasts", "estimatedHours": 5, "cost": 0, "sortOrder": 6}
+      ]
+    },
+    {
+      "name": "Speaking Practice",
+      "phaseNumber": 5,
+      "description": "Conversation practice, tutoring sessions, pronunciation refinement, and presentations",
+      "weekStart": 23,
+      "weekEnd": 28,
+      "estimatedHours": 45,
+      "checkpoint": "Hold a 15-minute conversation on everyday topics with a native speaker",
+      "topics": [
+        {"name": "Shadowing practice", "courseName": "Shadowing technique (YouTube guides)", "estimatedHours": 8, "cost": 0, "sortOrder": 1},
+        {"name": "italki tutor sessions", "courseName": "italki 1-on-1 tutoring", "estimatedHours": 10, "cost": 150, "sortOrder": 2},
+        {"name": "Language exchange", "courseName": "Tandem / HelloTalk app", "estimatedHours": 8, "cost": 0, "sortOrder": 3},
+        {"name": "Pronunciation refinement", "courseName": "Speechling + tutor feedback", "estimatedHours": 6, "cost": 0, "sortOrder": 4},
+        {"name": "Prepared presentations", "courseName": "Record yourself + self-review", "estimatedHours": 5, "cost": 0, "sortOrder": 5},
+        {"name": "Conversation topics drills", "courseName": "Scenario-based practice with tutor", "estimatedHours": 8, "cost": 60, "sortOrder": 6}
+      ]
+    },
+    {
+      "name": "Immersion & Fluency",
+      "phaseNumber": 6,
+      "description": "Full immersion activities, native content, cultural study, and proficiency exam prep",
+      "weekStart": 29,
+      "weekEnd": 36,
+      "estimatedHours": 60,
+      "checkpoint": "Consume native content daily and pass a proficiency exam at target level",
+      "topics": [
+        {"name": "Native content consumption", "courseName": "Books, podcasts, YouTube in target language", "estimatedHours": 15, "cost": 0, "sortOrder": 1},
+        {"name": "Cultural study", "courseName": "History, traditions, current events", "estimatedHours": 8, "cost": 0, "sortOrder": 2},
+        {"name": "Advanced conversation", "courseName": "italki advanced sessions + debate practice", "estimatedHours": 10, "cost": 100, "sortOrder": 3},
+        {"name": "Writing practice", "courseName": "Journaling + LangCorrect corrections", "estimatedHours": 8, "cost": 0, "sortOrder": 4},
+        {"name": "Proficiency exam prep", "courseName": "Practice tests for DELF/JLPT/HSK/etc.", "estimatedHours": 10, "cost": 30, "sortOrder": 5},
+        {"name": "Proficiency exam", "courseName": "Official exam registration", "estimatedHours": 3, "cost": 100, "sortOrder": 6},
+        {"name": "Maintenance plan", "courseName": "Daily habit design + long-term resources", "estimatedHours": 6, "cost": 0, "sortOrder": 7}
+      ]
+    }
+  ]
+}

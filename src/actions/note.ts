@@ -59,3 +59,24 @@ export async function deleteNote(noteId: number, phaseId: number, curriculumId: 
 
   revalidatePath(`/curriculum/${curriculumId}/phase/${phaseId}`);
 }
+
+export async function toggleNotePin(noteId: number, phaseId: number, curriculumId: number) {
+  const userId = await requireAuth();
+
+  const curriculum = await prisma.curriculum.findFirst({
+    where: { id: curriculumId, userId },
+  });
+  if (!curriculum) throw new Error("Not authorized");
+
+  const note = await prisma.note.findFirst({
+    where: { id: noteId, phaseId },
+  });
+  if (!note) throw new Error("Note not found");
+
+  await prisma.note.update({
+    where: { id: noteId },
+    data: { pinned: !note.pinned },
+  });
+
+  revalidatePath(`/curriculum/${curriculumId}/phase/${phaseId}`);
+}

@@ -3,18 +3,22 @@
 import { useTransition } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { toggleTopic, deleteTopic } from "@/actions/topic";
 import { cn } from "@/lib/utils";
-import { ExternalLink, Trash2 } from "lucide-react";
+import { TAG_COLORS } from "@/lib/constants";
+import { ExternalLink, Trash2, GripVertical } from "lucide-react";
 import type { Topic } from "@/generated/prisma/client";
+import React from "react";
 
 interface TopicRowProps {
   topic: Topic;
   curriculumId: number;
   phaseId: number;
+  dragHandleProps?: React.HTMLAttributes<HTMLButtonElement>;
 }
 
-export function TopicRow({ topic, curriculumId, phaseId }: TopicRowProps) {
+export function TopicRow({ topic, curriculumId, phaseId, dragHandleProps }: TopicRowProps) {
   const [isPending, startTransition] = useTransition();
 
   function handleToggle() {
@@ -27,6 +31,15 @@ export function TopicRow({ topic, curriculumId, phaseId }: TopicRowProps) {
 
   return (
     <div className="flex items-center gap-3 p-2 rounded-md hover:bg-accent/50 group transition-colors">
+      {dragHandleProps && (
+        <button
+          className="cursor-grab opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity touch-none"
+          {...dragHandleProps}
+        >
+          <GripVertical className="h-4 w-4 text-muted-foreground" />
+        </button>
+      )}
+
       <Checkbox
         checked={topic.completed}
         onCheckedChange={handleToggle}
@@ -60,6 +73,28 @@ export function TopicRow({ topic, curriculumId, phaseId }: TopicRowProps) {
             )}
           </span>
         )}
+
+        {topic.tags && topic.tags.length > 0 && (
+          <div className="flex gap-1 mt-1">
+            {topic.tags.map((tag) => {
+              const colors = TAG_COLORS[tag];
+              return (
+                <Badge
+                  key={tag}
+                  variant="outline"
+                  className={cn(
+                    "text-[10px] px-1.5 py-0",
+                    colors?.bg,
+                    colors?.text,
+                    colors?.border
+                  )}
+                >
+                  {tag}
+                </Badge>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       <div className="flex items-center gap-2 text-xs text-muted-foreground shrink-0">
@@ -72,7 +107,7 @@ export function TopicRow({ topic, curriculumId, phaseId }: TopicRowProps) {
         <Button
           variant="ghost"
           size="icon"
-          className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
+          className="h-8 w-8 sm:h-6 sm:w-6 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
           onClick={handleDelete}
           disabled={isPending}
         >

@@ -52,11 +52,14 @@ export function WeekCalendar({ entries, curriculums, weekOffset }: WeekCalendarP
     <div>
       {/* Navigation */}
       <div className="flex items-center justify-between mb-6">
-        <Button variant="outline" size="sm" onClick={() => navigate(-1)}>
+        <Button variant="outline" size="icon" className="sm:hidden shrink-0" onClick={() => navigate(-1)}>
+          <ChevronLeft className="h-4 w-4" />
+        </Button>
+        <Button variant="outline" size="sm" className="hidden sm:inline-flex" onClick={() => navigate(-1)}>
           <ChevronLeft className="h-4 w-4 mr-1" /> Previous
         </Button>
-        <div className="text-center">
-          <p className="font-mono font-semibold">
+        <div className="text-center min-w-0">
+          <p className="font-mono font-semibold text-sm sm:text-base">
             {format(days[0], "MMM d")} – {format(days[6], "MMM d, yyyy")}
           </p>
           <p className="text-xs text-muted-foreground">
@@ -64,7 +67,10 @@ export function WeekCalendar({ entries, curriculums, weekOffset }: WeekCalendarP
             {weekOffset === 0 && " · Current week"}
           </p>
         </div>
-        <Button variant="outline" size="sm" onClick={() => navigate(1)}>
+        <Button variant="outline" size="icon" className="sm:hidden shrink-0" onClick={() => navigate(1)}>
+          <ChevronRight className="h-4 w-4" />
+        </Button>
+        <Button variant="outline" size="sm" className="hidden sm:inline-flex" onClick={() => navigate(1)}>
           Next <ChevronRight className="h-4 w-4 ml-1" />
         </Button>
       </div>
@@ -93,7 +99,7 @@ export function WeekCalendar({ entries, curriculums, weekOffset }: WeekCalendarP
       )}
 
       {/* Day columns */}
-      <div className="grid grid-cols-7 gap-2">
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-7 gap-2">
         {days.map((day) => {
           const dayEntries = filteredEntries.filter(
             (e) => format(new Date(e.date), "yyyy-MM-dd") === format(day, "yyyy-MM-dd")
@@ -101,25 +107,26 @@ export function WeekCalendar({ entries, curriculums, weekOffset }: WeekCalendarP
           const dayTotal = dayEntries.reduce((sum, e) => sum + e.minutes, 0);
 
           return (
-            <div key={day.toISOString()} className="min-h-[200px]">
+            <div key={day.toISOString()} className="md:min-h-[200px]">
               <div className={cn(
                 "text-center py-2 rounded-t-md text-xs font-mono",
                 isToday(day) ? "bg-primary/10 text-primary font-bold" : "text-muted-foreground"
               )}>
-                <div>{format(day, "EEE")}</div>
-                <div className={cn("text-lg", isToday(day) && "text-primary")}>{format(day, "d")}</div>
+                <div className="md:hidden inline mr-1">{format(day, "EEEE")}</div>
+                <div className="hidden md:block">{format(day, "EEE")}</div>
+                <div className={cn("text-lg inline md:block", isToday(day) && "text-primary")}>{format(day, "d")}</div>
               </div>
 
-              <Card className="rounded-t-none min-h-[150px] p-2 space-y-1">
+              <Card className="rounded-t-none min-h-[60px] md:min-h-[150px] p-2 space-y-1">
                 {dayEntries.length === 0 ? (
-                  <p className="text-[10px] text-muted-foreground text-center mt-8">—</p>
+                  <p className="text-xs md:text-[10px] text-muted-foreground text-center py-2 md:mt-8">—</p>
                 ) : (
                   <TooltipProvider>
                     {dayEntries.map((entry) => (
                       <Tooltip key={entry.id}>
                         <TooltipTrigger asChild>
                           <div
-                            className="rounded px-2 py-1.5 text-[10px] leading-tight cursor-default"
+                            className="rounded px-2 py-1.5 text-xs md:text-[10px] leading-tight cursor-default"
                             style={{
                               backgroundColor: entry.curriculumColor + "20",
                               borderLeft: `3px solid ${entry.curriculumColor}`,

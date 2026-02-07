@@ -19,6 +19,15 @@ export function calculateCurrentWeek(startDate: Date | null | undefined): number
   return Math.max(1, differenceInWeeks(new Date(), startDate) + 1);
 }
 
+export function getCurriculumColorStyles(color: string, isDark: boolean) {
+  return {
+    accent: color,
+    bg: isDark ? `${color}20` : `${color}15`,
+    border: isDark ? `${color}40` : `${color}30`,
+    text: isDark ? color : `${color}dd`,
+  };
+}
+
 export function calculateStreak(dates: Date[]): number {
   if (dates.length === 0) return 0;
 

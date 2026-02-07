@@ -1,20 +1,25 @@
 import { getDashboardCurriculums, getDashboardStats } from "@/queries/dashboard";
+import { getHeatmapData } from "@/queries/heatmap";
+import { getWeeklyReview } from "@/queries/weekly-review";
 import { GlobalStatsBar } from "@/components/dashboard/global-stats-bar";
 import { CurriculumGrid } from "@/components/dashboard/curriculum-grid";
 import { NewCurriculumDialog } from "@/components/dashboard/new-curriculum-dialog";
 import { QuickLogDialog } from "@/components/dashboard/quick-log-dialog";
-import { Plus, Timer } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { WeeklyReviewCard } from "@/components/dashboard/weekly-review-card";
+import { ActivityHeatmap } from "@/components/dashboard/activity-heatmap";
+import { Plus } from "lucide-react";
 
 export default async function Home() {
-  const [curriculums, stats] = await Promise.all([
+  const [curriculums, stats, heatmapData, weeklyReview] = await Promise.all([
     getDashboardCurriculums(),
     getDashboardStats(),
+    getHeatmapData(),
+    getWeeklyReview(),
   ]);
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8">
-      <div className="flex items-center justify-between mb-8">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
         <div>
           <h1 className="font-mono text-2xl font-bold tracking-tight">Dashboard</h1>
           <p className="text-sm text-muted-foreground mt-1">Your learning journeys at a glance</p>
@@ -26,6 +31,12 @@ export default async function Home() {
       </div>
 
       <GlobalStatsBar stats={stats} />
+
+      <WeeklyReviewCard data={weeklyReview} />
+
+      <div className="my-6">
+        <ActivityHeatmap data={heatmapData} />
+      </div>
 
       {curriculums.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-20 text-center">

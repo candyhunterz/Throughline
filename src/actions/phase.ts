@@ -108,6 +108,23 @@ export async function reorderPhase(phaseId: number, curriculumId: number, direct
   revalidatePath(`/curriculum/${curriculumId}`);
 }
 
+export async function updatePhaseDependencies(phaseId: number, curriculumId: number, dependencies: number[]) {
+  const userId = await requireAuth();
+
+  const curriculum = await prisma.curriculum.findFirst({
+    where: { id: curriculumId, userId },
+  });
+  if (!curriculum) throw new Error("Curriculum not found");
+
+  await prisma.phase.updateMany({
+    where: { id: phaseId, curriculumId },
+    data: { dependencies },
+  });
+
+  revalidatePath(`/curriculum/${curriculumId}`);
+  revalidatePath(`/curriculum/${curriculumId}/phase/${phaseId}`);
+}
+
 export async function deletePhase(phaseId: number, curriculumId: number) {
   const userId = await requireAuth();
 

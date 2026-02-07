@@ -59,7 +59,7 @@ export function AddPhaseForm({ curriculumId }: AddPhaseFormProps) {
           <Textarea id="phase-desc" name="description" placeholder="Brief summary" rows={2} />
         </div>
 
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div className="space-y-1.5">
             <Label htmlFor="weekStart">Week start</Label>
             <Input id="weekStart" name="weekStart" type="number" min={1} defaultValue={1} required />

@@ -19,6 +19,7 @@ export const phaseSchema = z.object({
   weekEnd: z.coerce.number().int().min(1),
   estimatedHours: z.coerce.number().min(0).default(0),
   checkpoint: z.string().max(500).optional(),
+  dependencies: z.array(z.coerce.number().int()).default([]),
 });
 
 export const topicSchema = z.object({
@@ -28,6 +29,7 @@ export const topicSchema = z.object({
   estimatedHours: z.coerce.number().min(0).optional(),
   cost: z.coerce.number().min(0).optional(),
   sortOrder: z.coerce.number().int().default(0),
+  tags: z.array(z.string()).default([]),
 });
 
 export const timeLogSchema = z.object({

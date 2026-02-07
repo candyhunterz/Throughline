@@ -1,15 +1,18 @@
 "use client";
 
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ArrowLeft, Trash2 } from "lucide-react";
+import { ArrowLeft, Trash2, Copy, Share2 } from "lucide-react";
 import { updateCurriculumStatus, deleteCurriculum } from "@/actions/curriculum";
+import { duplicateCurriculum } from "@/actions/duplicate";
 import { calculateCurrentWeek } from "@/lib/utils";
 import { STATUS_COLORS, STATUS_LABELS, CURRICULUM_STATUSES } from "@/lib/constants";
 import { toast } from "sonner";
+import { ShareDialog } from "./share-dialog";
 import type { CurriculumWithDetails } from "@/types";
 import Link from "next/link";
 
@@ -20,6 +23,7 @@ interface CurriculumHeaderProps {
 export function CurriculumHeader({ curriculum }: CurriculumHeaderProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
+  const [shareOpen, setShareOpen] = useState(false);
   const currentWeek = calculateCurrentWeek(curriculum.startDate);
 
   function handleStatusChange(status: string) {
@@ -38,24 +42,36 @@ export function CurriculumHeader({ curriculum }: CurriculumHeaderProps) {
     });
   }
 
+  function handleDuplicate() {
+    startTransition(async () => {
+      try {
+        const result = await duplicateCurriculum(curriculum.id);
+        toast.success("Curriculum duplicated");
+        router.push(`/curriculum/${result.id}`);
+      } catch {
+        toast.error("Failed to duplicate curriculum");
+      }
+    });
+  }
+
   return (
     <div className="mb-8">
       <Link href="/" className="text-sm text-muted-foreground hover:text-foreground flex items-center gap-1 mb-4">
         <ArrowLeft className="h-3 w-3" /> Back to dashboard
       </Link>
 
-      <div className="flex items-start justify-between gap-4">
+      <div className="space-y-3">
         <div className="flex items-center gap-3">
           {curriculum.icon && <span className="text-3xl">{curriculum.icon}</span>}
-          <div>
-            <h1 className="font-mono text-2xl font-bold tracking-tight">{curriculum.name}</h1>
+          <div className="min-w-0">
+            <h1 className="font-mono text-2xl font-bold tracking-tight truncate">{curriculum.name}</h1>
             {curriculum.description && (
               <p className="text-sm text-muted-foreground mt-1">{curriculum.description}</p>
             )}
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 flex-wrap">
           {currentWeek > 0 && (
             <Badge variant="outline" className="font-mono">Week {currentWeek}</Badge>
           )}
@@ -69,10 +85,22 @@ export function CurriculumHeader({ curriculum }: CurriculumHeaderProps) {
               ))}
             </SelectContent>
           </Select>
+          <Button variant="ghost" size="icon" onClick={() => setShareOpen(true)} disabled={isPending} title="Share">
+            <Share2 className="h-4 w-4" />
+          </Button>
+          <Button variant="ghost" size="icon" onClick={handleDuplicate} disabled={isPending} title="Duplicate">
+            <Copy className="h-4 w-4" />
+          </Button>
           <Button variant="ghost" size="icon" onClick={handleDelete} disabled={isPending}>
             <Trash2 className="h-4 w-4 text-destructive" />
           </Button>
         </div>
+        <ShareDialog
+          open={shareOpen}
+          onOpenChange={setShareOpen}
+          curriculumId={curriculum.id}
+          shareToken={curriculum.shareToken}
+        />
       </div>
     </div>
   );

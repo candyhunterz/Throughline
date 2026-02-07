@@ -21,6 +21,7 @@ import {
   Settings,
   LogOut,
   Menu,
+  Search,
 } from "lucide-react";
 
 const navLinks = [
@@ -83,7 +84,16 @@ export function Navbar({ user }: NavbarProps) {
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-1 sm:gap-3">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="md:hidden"
+            onClick={() => window.dispatchEvent(new CustomEvent("open-command-palette"))}
+            aria-label="Search"
+          >
+            <Search className="h-5 w-5" />
+          </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" className="relative h-9 w-9 rounded-full">

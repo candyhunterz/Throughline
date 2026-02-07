@@ -14,7 +14,7 @@ export async function getPhase(phaseId: number, curriculumId: number): Promise<P
     include: {
       topics: { orderBy: { sortOrder: "asc" } },
       timeLogs: { orderBy: { date: "desc" } },
-      notes: { orderBy: { createdAt: "desc" } },
+      notes: { orderBy: [{ pinned: "desc" }, { createdAt: "desc" }] },
     },
   });
 

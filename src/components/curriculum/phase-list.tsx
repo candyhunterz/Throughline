@@ -1,6 +1,6 @@
 "use client";
 
-import { PhaseCard } from "./phase-card";
+import { SortablePhaseList } from "./sortable-phase-list";
 import type { CurriculumWithDetails } from "@/types";
 
 interface PhaseListProps {
@@ -16,19 +16,5 @@ export function PhaseList({ curriculum }: PhaseListProps) {
     );
   }
 
-  return (
-    <div className="space-y-3 mb-6">
-      <h2 className="font-mono text-lg font-semibold">Phases</h2>
-      {curriculum.phases.map((phase, index) => (
-        <PhaseCard
-          key={phase.id}
-          phase={phase}
-          curriculumId={curriculum.id}
-          curriculumColor={curriculum.color}
-          isFirst={index === 0}
-          isLast={index === curriculum.phases.length - 1}
-        />
-      ))}
-    </div>
-  );
+  return <SortablePhaseList curriculum={curriculum} />;
 }

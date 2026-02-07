@@ -129,17 +129,17 @@ export function TimeLogSection({ timeLogs, curriculumId, phaseId }: TimeLogSecti
       ) : (
         <div className="space-y-1">
           {timeLogs.map((log) => (
-            <div key={log.id} className="flex items-center gap-3 p-2 rounded-md hover:bg-accent/50 group text-sm">
-              <Clock className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-              <span className="font-mono text-primary font-medium">{formatMinutesToHours(log.minutes)}</span>
-              <span className="text-muted-foreground">{format(new Date(log.date), "MMM d, yyyy")}</span>
+            <div key={log.id} className="flex items-center gap-2 sm:gap-3 p-2 rounded-md hover:bg-accent/50 group text-sm flex-wrap sm:flex-nowrap">
+              <Clock className="h-3.5 w-3.5 text-muted-foreground shrink-0 hidden sm:block" />
+              <span className="font-mono text-primary font-medium shrink-0">{formatMinutesToHours(log.minutes)}</span>
+              <span className="text-muted-foreground shrink-0">{format(new Date(log.date), "MMM d")}<span className="hidden sm:inline">{format(new Date(log.date), ", yyyy")}</span></span>
               {log.description && (
-                <span className="text-muted-foreground truncate flex-1">— {log.description}</span>
+                <span className="text-muted-foreground truncate flex-1 min-w-0">— {log.description}</span>
               )}
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
+                className="h-8 w-8 sm:h-6 sm:w-6 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity shrink-0 ml-auto"
                 onClick={() => handleDelete(log.id)}
                 disabled={isPending}
               >

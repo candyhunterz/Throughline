@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Plus, X } from "lucide-react";
 import { createTopic } from "@/actions/topic";
+import { TopicTagSelect } from "./topic-tag-select";
 import { toast } from "sonner";
 
 interface AddTopicFormProps {
@@ -16,13 +17,16 @@ interface AddTopicFormProps {
 export function AddTopicForm({ curriculumId, phaseId }: AddTopicFormProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
 
   function handleSubmit(formData: FormData) {
+    formData.set("tags", JSON.stringify(selectedTags));
     startTransition(async () => {
       try {
         await createTopic(phaseId, curriculumId, formData);
         toast.success("Topic added");
         setIsOpen(false);
+        setSelectedTags([]);
       } catch {
         toast.error("Failed to add topic");
       }
@@ -58,7 +62,7 @@ export function AddTopicForm({ curriculumId, phaseId }: AddTopicFormProps) {
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div className="space-y-1">
             <Label htmlFor="topic-url" className="text-xs">URL</Label>
             <Input id="topic-url" name="resourceUrl" placeholder="https://..." className="h-8 text-sm" />
@@ -71,6 +75,11 @@ export function AddTopicForm({ curriculumId, phaseId }: AddTopicFormProps) {
             <Label htmlFor="topic-cost" className="text-xs">Cost ($)</Label>
             <Input id="topic-cost" name="cost" type="number" min={0} step={1} className="h-8 text-sm" />
           </div>
+        </div>
+
+        <div className="space-y-1">
+          <Label className="text-xs">Tags</Label>
+          <TopicTagSelect selectedTags={selectedTags} onChange={setSelectedTags} />
         </div>
 
         <div className="flex gap-2 justify-end">
