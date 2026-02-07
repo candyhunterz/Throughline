@@ -1,6 +1,6 @@
 "use client";
 
-import { useTransition } from "react";
+import { useOptimistic, useTransition } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -20,8 +20,10 @@ interface TopicRowProps {
 
 export function TopicRow({ topic, curriculumId, phaseId, dragHandleProps }: TopicRowProps) {
   const [isPending, startTransition] = useTransition();
+  const [optimisticCompleted, setOptimisticCompleted] = useOptimistic(topic.completed);
 
   function handleToggle() {
+    setOptimisticCompleted(!optimisticCompleted);
     startTransition(() => toggleTopic(topic.id, curriculumId, phaseId));
   }
 
@@ -41,7 +43,7 @@ export function TopicRow({ topic, curriculumId, phaseId, dragHandleProps }: Topi
       )}
 
       <Checkbox
-        checked={topic.completed}
+        checked={optimisticCompleted}
         onCheckedChange={handleToggle}
         disabled={isPending}
         className="shrink-0"
@@ -50,7 +52,7 @@ export function TopicRow({ topic, curriculumId, phaseId, dragHandleProps }: Topi
       <div className="flex-1 min-w-0">
         <span className={cn(
           "text-sm transition-all",
-          topic.completed && "line-through text-muted-foreground"
+          optimisticCompleted && "line-through text-muted-foreground"
         )}>
           {topic.name}
         </span>
