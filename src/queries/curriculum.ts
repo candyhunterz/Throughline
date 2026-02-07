@@ -20,6 +20,7 @@ export async function getCurriculum(id: number): Promise<CurriculumWithDetails |
         },
       },
       timeLogs: true,
+      achievements: { orderBy: { date: "desc" } },
     },
   });
 }

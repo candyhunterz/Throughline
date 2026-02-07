@@ -5,6 +5,7 @@ import { CurriculumStats } from "@/components/curriculum/curriculum-stats";
 import { PhaseList } from "@/components/curriculum/phase-list";
 import { AddPhaseForm } from "@/components/curriculum/add-phase-form";
 import { DependencyTimelineToggle } from "@/components/curriculum/dependency-timeline-toggle";
+import { AchievementsSection } from "@/components/curriculum/achievements-section";
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -21,6 +22,11 @@ export default async function CurriculumPage({ params }: PageProps) {
       <CurriculumHeader curriculum={curriculum} />
       <CurriculumStats curriculum={curriculum} />
       <PhaseList curriculum={curriculum} />
+      <AchievementsSection
+        achievements={curriculum.achievements}
+        phases={curriculum.phases}
+        curriculumId={curriculum.id}
+      />
       <DependencyTimelineToggle phases={curriculum.phases} />
       <AddPhaseForm curriculumId={curriculum.id} />
     </div>

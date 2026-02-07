@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import {
   DndContext,
   closestCenter,
@@ -80,6 +80,10 @@ export function SortableTopicList({
 }: SortableTopicListProps) {
   const [isPending, startTransition] = useTransition();
   const [orderedTopics, setOrderedTopics] = useState(topics);
+
+  useEffect(() => {
+    setOrderedTopics(topics);
+  }, [topics]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, {

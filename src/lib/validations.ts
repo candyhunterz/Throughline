@@ -43,8 +43,18 @@ export const noteSchema = z.object({
   content: z.string().min(1, "Content is required").max(10000),
 });
 
+export const achievementSchema = z.object({
+  title: z.string().min(1, "Title is required").max(200),
+  description: z.string().max(500).optional(),
+  type: z.enum(["project", "certificate", "blog_post", "contribution", "other"]).default("project"),
+  url: z.string().url().optional().or(z.literal("")),
+  date: z.coerce.date().optional(),
+  phaseId: z.coerce.number().int().optional(),
+});
+
 export type CurriculumFormValues = z.infer<typeof curriculumSchema>;
 export type PhaseFormValues = z.infer<typeof phaseSchema>;
 export type TopicFormValues = z.infer<typeof topicSchema>;
 export type TimeLogFormValues = z.infer<typeof timeLogSchema>;
 export type NoteFormValues = z.infer<typeof noteSchema>;
+export type AchievementFormValues = z.infer<typeof achievementSchema>;

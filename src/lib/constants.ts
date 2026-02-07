@@ -32,6 +32,25 @@ export const TOPIC_TAGS = [
 ] as const;
 export type TopicTag = (typeof TOPIC_TAGS)[number];
 
+export const ACHIEVEMENT_TYPES = ["project", "certificate", "blog_post", "contribution", "other"] as const;
+export type AchievementType = (typeof ACHIEVEMENT_TYPES)[number];
+
+export const ACHIEVEMENT_TYPE_LABELS: Record<string, string> = {
+  project: "Project",
+  certificate: "Certificate",
+  blog_post: "Blog Post",
+  contribution: "Contribution",
+  other: "Other",
+};
+
+export const ACHIEVEMENT_TYPE_ICONS: Record<string, string> = {
+  project: "\u{1F6E0}\uFE0F",
+  certificate: "\u{1F4DC}",
+  blog_post: "\u270D\uFE0F",
+  contribution: "\u{1F91D}",
+  other: "\u2B50",
+};
+
 export const TAG_COLORS: Record<string, { bg: string; text: string; border: string }> = {
   video: { bg: "bg-blue-500/15", text: "text-blue-500", border: "border-blue-500/30" },
   book: { bg: "bg-amber-500/15", text: "text-amber-500", border: "border-amber-500/30" },

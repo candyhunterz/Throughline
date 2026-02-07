@@ -57,22 +57,23 @@ model VerificationToken {
 }
 
 model Curriculum {
-  id             Int       @id @default(autoincrement())
+  id             Int           @id @default(autoincrement())
   userId         String
   name           String
   description    String?
-  color          String    @default("#14b8a6")
+  color          String        @default("#14b8a6")
   icon           String?
-  status         String    @default("active")
+  status         String        @default("active")
   startDate      DateTime?
   weeklyHourGoal Float?
   budget         Float?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
-  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   phases         Phase[]
-  shareToken     String?   @unique
+  shareToken     String?       @unique
   timeLogs       TimeLog[]
+  achievements   Achievement[]
 
   @@index([userId])
 }
@@ -91,10 +92,11 @@ model Phase {
   dependencies   Int[]     @default([])
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
-  curriculum     Curriculum @relation(fields: [curriculumId], references: [id], onDelete: Cascade)
+  curriculum     Curriculum    @relation(fields: [curriculumId], references: [id], onDelete: Cascade)
   topics         Topic[]
   timeLogs       TimeLog[]
   notes          Note[]
+  achievements   Achievement[]
 
   @@index([curriculumId])
 }
@@ -142,5 +144,23 @@ model Note {
   updatedAt DateTime @updatedAt
   phase     Phase    @relation(fields: [phaseId], references: [id], onDelete: Cascade)
 
+  @@index([phaseId])
+}
+
+model Achievement {
+  id           Int        @id @default(autoincrement())
+  curriculumId Int
+  phaseId      Int?
+  title        String
+  description  String?
+  type         String     @default("project")
+  url          String?
+  date         DateTime   @default(now())
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  curriculum   Curriculum @relation(fields: [curriculumId], references: [id], onDelete: Cascade)
+  phase        Phase?     @relation(fields: [phaseId], references: [id], onDelete: SetNull)
+
+  @@index([curriculumId])
   @@index([phaseId])
 }

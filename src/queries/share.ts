@@ -17,6 +17,7 @@ export async function getSharedCurriculum(token: string): Promise<CurriculumWith
         },
       },
       timeLogs: true,
+      achievements: { orderBy: { date: "desc" } },
     },
   });
 }
