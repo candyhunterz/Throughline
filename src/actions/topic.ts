@@ -93,6 +93,25 @@ export async function toggleTopic(topicId: number, curriculumId: number, phaseId
   revalidatePath("/resources");
 }
 
+export async function updateTopic(topicId: number, curriculumId: number, phaseId: number, data: Record<string, unknown>) {
+  const userId = await requireAuth();
+
+  const curriculum = await prisma.curriculum.findFirst({
+    where: { id: curriculumId, userId },
+  });
+  if (!curriculum) throw new Error("Not authorized");
+
+  const parsed = topicSchema.partial().parse(data);
+
+  await prisma.topic.updateMany({
+    where: { id: topicId, phaseId },
+    data: parsed,
+  });
+
+  revalidatePath(`/curriculum/${curriculumId}/phase/${phaseId}`);
+  revalidatePath(`/curriculum/${curriculumId}`);
+}
+
 export async function deleteTopic(topicId: number, curriculumId: number, phaseId: number) {
   const userId = await requireAuth();
 
