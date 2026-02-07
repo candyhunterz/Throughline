@@ -54,10 +54,39 @@ export async function toggleTopic(topicId: number, curriculumId: number, phaseId
   });
   if (!topic) throw new Error("Topic not found");
 
+  const newCompleted = !topic.completed;
+
   await prisma.topic.update({
     where: { id: topicId },
-    data: { completed: !topic.completed },
+    data: { completed: newCompleted },
   });
+
+  // Auto-update phase status based on topic completion
+  const topics = await prisma.topic.findMany({
+    where: { phaseId },
+    select: { completed: true },
+  });
+
+  const allCompleted = topics.length > 0 && topics.every((t) => t.completed);
+
+  if (allCompleted) {
+    await prisma.phase.update({
+      where: { id: phaseId },
+      data: { status: "complete" },
+    });
+  } else {
+    // If unchecking a topic on a completed phase, revert to in_progress
+    const phase = await prisma.phase.findFirst({
+      where: { id: phaseId },
+      select: { status: true },
+    });
+    if (phase?.status === "complete") {
+      await prisma.phase.update({
+        where: { id: phaseId },
+        data: { status: "in_progress" },
+      });
+    }
+  }
 
   revalidatePath(`/curriculum/${curriculumId}/phase/${phaseId}`);
   revalidatePath(`/curriculum/${curriculumId}`);
