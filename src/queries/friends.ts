@@ -20,8 +20,20 @@ export async function getFriendActivity(limit = 20): Promise<FriendActivityItem[
 
   if (friendIds.length === 0) return [];
 
+  const hiddenCurriculumIds = (
+    await prisma.curriculum.findMany({
+      where: { userId: { in: friendIds }, friendVisible: false },
+      select: { id: true },
+    })
+  ).map((c) => c.id);
+
   const activities = await prisma.activity.findMany({
-    where: { userId: { in: friendIds } },
+    where: {
+      userId: { in: friendIds },
+      ...(hiddenCurriculumIds.length > 0 && {
+        curriculumId: { notIn: hiddenCurriculumIds },
+      }),
+    },
     include: {
       user: { select: { name: true, image: true } },
       kudos: { select: { fromUserId: true } },

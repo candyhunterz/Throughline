@@ -139,6 +139,25 @@ export async function deleteCurriculum(id: number) {
   revalidatePath("/");
 }
 
+export async function toggleFriendVisibility(curriculumId: number) {
+  const userId = await requireAuth();
+
+  const curriculum = await prisma.curriculum.findFirst({
+    where: { id: curriculumId, userId },
+    select: { friendVisible: true },
+  });
+
+  if (!curriculum) throw new Error("Curriculum not found");
+
+  await prisma.curriculum.updateMany({
+    where: { id: curriculumId, userId },
+    data: { friendVisible: !curriculum.friendVisible },
+  });
+
+  revalidatePath(`/curriculum/${curriculumId}`);
+  revalidatePath("/");
+}
+
 export async function toggleShareLink(curriculumId: number): Promise<{ shareToken: string | null }> {
   const userId = await requireAuth();
 
