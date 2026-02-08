@@ -16,6 +16,12 @@ model User {
   accounts      Account[]
   sessions      Session[]
   curriculums   Curriculum[]
+  sentFriendships     Friendship[]   @relation("FriendshipSender")
+  receivedFriendships Friendship[]   @relation("FriendshipReceiver")
+  friendInvites       FriendInvite[]
+  activities          Activity[]
+  sentKudos           Kudos[]        @relation("KudosSender")
+  receivedKudos       Kudos[]        @relation("KudosReceiver")
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 }
@@ -163,4 +169,63 @@ model Achievement {
 
   @@index([curriculumId])
   @@index([phaseId])
+}
+
+model Friendship {
+  id         Int      @id @default(autoincrement())
+  senderId   String
+  receiverId String
+  status     String   @default("pending")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  sender     User     @relation("FriendshipSender", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver   User     @relation("FriendshipReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  @@unique([senderId, receiverId])
+  @@index([senderId])
+  @@index([receiverId])
+}
+
+model FriendInvite {
+  id        Int      @id @default(autoincrement())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([token])
+}
+
+model Activity {
+  id             Int      @id @default(autoincrement())
+  userId         String
+  type           String
+  curriculumId   Int
+  curriculumName String
+  curriculumIcon String?
+  targetName     String
+  targetId       Int
+  createdAt      DateTime @default(now())
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kudos          Kudos[]
+
+  @@index([userId])
+  @@index([createdAt])
+}
+
+model Kudos {
+  id         Int      @id @default(autoincrement())
+  fromUserId String
+  toUserId   String
+  activityId Int
+  message    String?
+  createdAt  DateTime @default(now())
+  fromUser   User     @relation("KudosSender", fields: [fromUserId], references: [id], onDelete: Cascade)
+  toUser     User     @relation("KudosReceiver", fields: [toUserId], references: [id], onDelete: Cascade)
+  activity   Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+
+  @@unique([fromUserId, activityId])
+  @@index([toUserId])
+  @@index([activityId])
 }

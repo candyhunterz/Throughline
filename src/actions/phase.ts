@@ -68,6 +68,27 @@ export async function updatePhaseStatus(phaseId: number, curriculumId: number, s
     data: { status },
   });
 
+  // Log activity when manually completing a phase
+  if (status === "complete") {
+    const phase = await prisma.phase.findFirst({
+      where: { id: phaseId, curriculumId },
+      select: { name: true },
+    });
+    if (phase) {
+      await prisma.activity.create({
+        data: {
+          userId,
+          type: "phase_completed",
+          curriculumId,
+          curriculumName: curriculum.name,
+          curriculumIcon: curriculum.icon,
+          targetName: phase.name,
+          targetId: phaseId,
+        },
+      });
+    }
+  }
+
   revalidatePath(`/curriculum/${curriculumId}`);
   revalidatePath(`/curriculum/${curriculumId}/phase/${phaseId}`);
 }

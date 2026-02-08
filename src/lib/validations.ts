@@ -52,9 +52,20 @@ export const achievementSchema = z.object({
   phaseId: z.coerce.number().int().optional(),
 });
 
+export const friendRequestSchema = z.object({
+  email: z.string().email("Invalid email address"),
+});
+
+export const kudosSchema = z.object({
+  activityId: z.coerce.number().int(),
+  message: z.string().max(200).optional(),
+});
+
 export type CurriculumFormValues = z.infer<typeof curriculumSchema>;
 export type PhaseFormValues = z.infer<typeof phaseSchema>;
 export type TopicFormValues = z.infer<typeof topicSchema>;
 export type TimeLogFormValues = z.infer<typeof timeLogSchema>;
 export type NoteFormValues = z.infer<typeof noteSchema>;
 export type AchievementFormValues = z.infer<typeof achievementSchema>;
+export type FriendRequestFormValues = z.infer<typeof friendRequestSchema>;
+export type KudosFormValues = z.infer<typeof kudosSchema>;

@@ -1,20 +1,28 @@
 import { getDashboardCurriculums, getDashboardStats } from "@/queries/dashboard";
 import { getHeatmapData } from "@/queries/heatmap";
 import { getWeeklyReview } from "@/queries/weekly-review";
+import { getFriendActivity, getFriendRequests, getFriendsList } from "@/queries/friends";
 import { GlobalStatsBar } from "@/components/dashboard/global-stats-bar";
 import { CurriculumGrid } from "@/components/dashboard/curriculum-grid";
 import { NewCurriculumDialog } from "@/components/dashboard/new-curriculum-dialog";
 import { QuickLogDialog } from "@/components/dashboard/quick-log-dialog";
 import { WeeklyReviewCard } from "@/components/dashboard/weekly-review-card";
 import { ActivityHeatmap } from "@/components/dashboard/activity-heatmap";
+import { FriendActivityFeed } from "@/components/dashboard/friend-activity-feed";
+import { FriendRequestsPopover } from "@/components/dashboard/friend-requests-popover";
+import { AddFriendDialog } from "@/components/dashboard/add-friend-dialog";
+import { FriendsListDialog } from "@/components/dashboard/friends-list-dialog";
 import { Plus } from "lucide-react";
 
 export default async function Home() {
-  const [curriculums, stats, heatmapData, weeklyReview] = await Promise.all([
+  const [curriculums, stats, heatmapData, weeklyReview, friendActivity, friendRequests, friendsList] = await Promise.all([
     getDashboardCurriculums(),
     getDashboardStats(),
     getHeatmapData(),
     getWeeklyReview(),
+    getFriendActivity(),
+    getFriendRequests(),
+    getFriendsList(),
   ]);
 
   return (
@@ -25,6 +33,9 @@ export default async function Home() {
           <p className="text-sm text-muted-foreground mt-1">Your learning journeys at a glance</p>
         </div>
         <div className="flex items-center gap-3">
+          <FriendsListDialog friends={friendsList} />
+          <AddFriendDialog />
+          <FriendRequestsPopover requests={friendRequests} />
           <QuickLogDialog curriculums={curriculums} />
           <NewCurriculumDialog />
         </div>
@@ -36,6 +47,10 @@ export default async function Home() {
 
       <div className="my-6">
         <ActivityHeatmap data={heatmapData} />
+      </div>
+
+      <div className="mb-6">
+        <FriendActivityFeed activities={friendActivity} />
       </div>
 
       {curriculums.length === 0 ? (

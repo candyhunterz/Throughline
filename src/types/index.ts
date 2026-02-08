@@ -1,4 +1,4 @@
-import type { Curriculum, Phase, Topic, TimeLog, Note, Achievement } from "@/generated/prisma/client";
+import type { Curriculum, Phase, Topic, TimeLog, Note, Achievement, Friendship } from "@/generated/prisma/client";
 
 export type PhaseWithDetails = Phase & {
   topics: Topic[];
@@ -61,4 +61,34 @@ export type ResourceEntry = {
   curriculumName: string;
   curriculumId: number;
   curriculumColor: string;
+};
+
+export type FriendActivityItem = {
+  id: number;
+  type: string;
+  userName: string;
+  userImage: string | null;
+  curriculumName: string;
+  curriculumIcon: string | null;
+  targetName: string;
+  kudosCount: number;
+  hasGivenKudos: boolean;
+  createdAt: Date;
+};
+
+export type FriendRequest = {
+  id: number;
+  senderName: string;
+  senderEmail: string;
+  senderImage: string | null;
+  createdAt: Date;
+};
+
+export type FriendListItem = {
+  friendshipId: number;
+  userId: string;
+  name: string;
+  email: string;
+  image: string | null;
+  friendsSince: Date;
 };

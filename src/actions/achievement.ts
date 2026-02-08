@@ -16,7 +16,7 @@ export async function createAchievement(curriculumId: number, formData: FormData
   const raw = Object.fromEntries(formData);
   const parsed = achievementSchema.parse(raw);
 
-  await prisma.achievement.create({
+  const achievement = await prisma.achievement.create({
     data: {
       curriculumId,
       title: parsed.title,
@@ -25,6 +25,19 @@ export async function createAchievement(curriculumId: number, formData: FormData
       url: parsed.url || null,
       date: parsed.date ?? new Date(),
       phaseId: parsed.phaseId || null,
+    },
+  });
+
+  // Log activity for achievement
+  await prisma.activity.create({
+    data: {
+      userId,
+      type: "achievement_earned",
+      curriculumId,
+      curriculumName: curriculum.name,
+      curriculumIcon: curriculum.icon,
+      targetName: parsed.title,
+      targetId: achievement.id,
     },
   });
 

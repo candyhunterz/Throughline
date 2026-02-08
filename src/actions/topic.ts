@@ -61,6 +61,21 @@ export async function toggleTopic(topicId: number, curriculumId: number, phaseId
     data: { completed: newCompleted },
   });
 
+  // Log activity when completing a topic
+  if (newCompleted) {
+    await prisma.activity.create({
+      data: {
+        userId,
+        type: "topic_completed",
+        curriculumId,
+        curriculumName: curriculum.name,
+        curriculumIcon: curriculum.icon,
+        targetName: topic.name,
+        targetId: topicId,
+      },
+    });
+  }
+
   // Auto-update phase status based on topic completion
   const topics = await prisma.topic.findMany({
     where: { phaseId },
@@ -70,9 +85,22 @@ export async function toggleTopic(topicId: number, curriculumId: number, phaseId
   const allCompleted = topics.length > 0 && topics.every((t) => t.completed);
 
   if (allCompleted) {
-    await prisma.phase.update({
+    const phase = await prisma.phase.update({
       where: { id: phaseId },
       data: { status: "complete" },
+    });
+
+    // Log phase completion activity
+    await prisma.activity.create({
+      data: {
+        userId,
+        type: "phase_completed",
+        curriculumId,
+        curriculumName: curriculum.name,
+        curriculumIcon: curriculum.icon,
+        targetName: phase.name,
+        targetId: phaseId,
+      },
     });
   } else {
     // If unchecking a topic on a completed phase, revert to in_progress

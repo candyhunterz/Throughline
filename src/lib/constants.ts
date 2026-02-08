@@ -51,6 +51,15 @@ export const ACHIEVEMENT_TYPE_ICONS: Record<string, string> = {
   other: "\u2B50",
 };
 
+export const ACTIVITY_TYPES = ["topic_completed", "phase_completed", "achievement_earned"] as const;
+export type ActivityType = (typeof ACTIVITY_TYPES)[number];
+
+export const ACTIVITY_TYPE_LABELS: Record<string, string> = {
+  topic_completed: "completed a topic",
+  phase_completed: "completed a phase",
+  achievement_earned: "earned an achievement",
+};
+
 export const TAG_COLORS: Record<string, { bg: string; text: string; border: string }> = {
   video: { bg: "bg-blue-500/15", text: "text-blue-500", border: "border-blue-500/30" },
   book: { bg: "bg-amber-500/15", text: "text-amber-500", border: "border-amber-500/30" },
