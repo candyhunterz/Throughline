@@ -8,6 +8,8 @@ import { useTimer } from "@/contexts/timer-context";
 import { TimerPanel } from "./timer-panel";
 import { TimerLogDialog } from "./timer-log-dialog";
 import { getTimerCurriculums } from "@/actions/search";
+import { createTimeLog } from "@/actions/timelog";
+import { toast } from "sonner";
 
 type TimerCurriculum = {
   id: number;
@@ -50,12 +52,31 @@ export function TimerFab() {
     }
   }, [logDialogOpen, curriculums.length]);
 
-  const handleTimerStopped = useCallback((e: Event) => {
+  const handleTimerStopped = useCallback(async (e: Event) => {
     const detail = (e as CustomEvent).detail;
     const mins = Math.max(1, Math.round(detail.elapsedSeconds / 60));
-    setLogMinutes(mins);
+    const curriculumId = detail.curriculumId as string;
+    const phaseId = detail.phaseId as string;
+
     setPanelOpen(false);
-    setLogDialogOpen(true);
+
+    // Auto-log when curriculum/phase are known (e.g. started from Next Up card)
+    if (curriculumId && phaseId) {
+      try {
+        const formData = new FormData();
+        formData.set("date", new Date().toISOString().split("T")[0]);
+        formData.set("minutes", String(mins));
+        formData.set("phaseId", phaseId);
+        await createTimeLog(Number(curriculumId), formData);
+        toast.success(`Logged ${mins} min`);
+      } catch {
+        toast.error("Failed to log time");
+      }
+    } else {
+      // Manual timer without curriculum/phase — show the dialog
+      setLogMinutes(mins);
+      setLogDialogOpen(true);
+    }
   }, []);
 
   useEffect(() => {

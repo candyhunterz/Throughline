@@ -25,6 +25,7 @@ export function NextUpCard({ data }: NextUpCardProps) {
         },
       })
     );
+    router.push(`/curriculum/${data.curriculumId}/phase/${data.phaseId}`);
   };
 
   const handleCardClick = () => {
