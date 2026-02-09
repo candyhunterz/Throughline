@@ -40,7 +40,7 @@ export function FriendProfileView({ profile }: FriendProfileViewProps) {
         </Avatar>
         <div>
           <h1 className="font-mono text-2xl font-bold tracking-tight">{profile.name}</h1>
-          <div className="flex items-center gap-4 mt-1 text-sm text-muted-foreground">
+          <div className="flex items-center gap-4 mt-1 text-sm text-muted-foreground flex-wrap">
             <span className="flex items-center gap-1">
               <Users className="h-3.5 w-3.5" />
               Friends {formatDistanceToNow(new Date(profile.friendsSince), { addSuffix: true })}

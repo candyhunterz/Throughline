@@ -30,14 +30,14 @@ export default async function Home() {
   ]);
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8">
+    <div className="mx-auto max-w-7xl px-4 py-8 overflow-x-hidden">
       <InviteToast />
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
         <div>
           <h1 className="font-mono text-2xl font-bold tracking-tight">Dashboard</h1>
           <p className="text-sm text-muted-foreground mt-1">Your learning journeys at a glance</p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
           <FriendsListDialog friends={friendsList} />
           <AddFriendDialog />
           <FriendRequestsPopover requests={friendRequests} />

@@ -45,7 +45,7 @@ function DaysTracker({
   return (
     <div className="mt-4 pt-3 border-t">
       <div className="flex items-center justify-between mb-2">
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-2 sm:gap-4">
           {DAY_LABELS.map((label, i) => (
             <div key={i} className="flex flex-col items-center gap-1">
               <div

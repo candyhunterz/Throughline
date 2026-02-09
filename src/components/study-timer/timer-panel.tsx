@@ -69,7 +69,7 @@ export function TimerPanel({ curriculums, onClose }: TimerPanelProps) {
   const hasStarted = elapsedSeconds > 0 || isRunning;
 
   return (
-    <div className="w-[calc(100vw-2rem)] sm:w-72 rounded-xl border bg-background/95 backdrop-blur-sm shadow-xl animate-in slide-in-from-bottom-4 fade-in duration-200">
+    <div className="w-full max-w-[calc(100vw-2rem)] sm:w-72 rounded-xl border bg-background/95 backdrop-blur-sm shadow-xl animate-in slide-in-from-bottom-4 fade-in duration-200">
       {/* Mode Tabs */}
       <div className="flex border-b">
         <button

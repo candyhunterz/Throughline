@@ -54,7 +54,7 @@ export function FriendRequestsPopover({ requests }: FriendRequestsPopoverProps) 
           )}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-80 p-0">
+      <PopoverContent align="end" className="w-80 max-w-[calc(100vw-2rem)] p-0">
         <div className="p-3 border-b border-border">
           <h3 className="font-mono text-sm font-semibold">Friend Requests</h3>
         </div>

@@ -78,7 +78,7 @@ export function ActivityHeatmap({ data }: ActivityHeatmapProps) {
   const svgHeight = TOP_PADDING + 7 * CELL_TOTAL + 4;
 
   return (
-    <div className="overflow-x-auto">
+    <div className="overflow-x-auto max-w-full">
       <svg width={svgWidth} height={svgHeight} className="block">
         {/* Month labels */}
         {monthLabels.map((m, i) => (
