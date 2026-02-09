@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth-helpers";
-import type { FriendActivityItem, FriendRequest, FriendListItem } from "@/types";
+import type { FriendActivityItem, FriendRequest, FriendListItem, FriendProfile } from "@/types";
 
 export async function getFriendActivity(limit = 20): Promise<FriendActivityItem[]> {
   const userId = await requireAuth();
@@ -45,6 +45,7 @@ export async function getFriendActivity(limit = 20): Promise<FriendActivityItem[
   return activities.map((a) => ({
     id: a.id,
     type: a.type,
+    userId: a.userId,
     userName: a.user.name || "Unknown",
     userImage: a.user.image,
     curriculumName: a.curriculumName,
@@ -110,4 +111,56 @@ export async function getFriendRequestCount(): Promise<number> {
   return prisma.friendship.count({
     where: { receiverId: userId, status: "pending" },
   });
+}
+
+export async function getFriendProfile(friendId: string): Promise<FriendProfile | null> {
+  const userId = await requireAuth();
+
+  // Verify they are accepted friends
+  const friendship = await prisma.friendship.findFirst({
+    where: {
+      status: "accepted",
+      OR: [
+        { senderId: userId, receiverId: friendId },
+        { senderId: friendId, receiverId: userId },
+      ],
+    },
+  });
+
+  if (!friendship) return null;
+
+  const user = await prisma.user.findUnique({
+    where: { id: friendId },
+    select: { id: true, name: true, email: true, image: true, createdAt: true },
+  });
+
+  if (!user) return null;
+
+  const curriculums = await prisma.curriculum.findMany({
+    where: { userId: friendId, friendVisible: true },
+    include: {
+      phases: {
+        orderBy: { phaseNumber: "asc" },
+        include: {
+          topics: { select: { completed: true } },
+          _count: { select: { timeLogs: true } },
+        },
+      },
+      timeLogs: { select: { minutes: true, date: true } },
+      _count: { select: { phases: true } },
+    },
+    orderBy: { updatedAt: "desc" },
+  });
+
+  const friendsSince = friendship.updatedAt;
+
+  return {
+    id: user.id,
+    name: user.name || "Unknown",
+    email: user.email,
+    image: user.image,
+    joinedAt: user.createdAt,
+    friendsSince,
+    curriculums,
+  };
 }

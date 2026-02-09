@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { KudosButton } from "@/components/dashboard/kudos-button";
 import { ACTIVITY_TYPE_LABELS } from "@/lib/constants";
@@ -22,14 +23,18 @@ export function FriendActivityItemCard({ activity }: FriendActivityItemCardProps
 
   return (
     <div className="flex items-start gap-3 py-3">
-      <Avatar size="default">
-        {activity.userImage && <AvatarImage src={activity.userImage} alt={activity.userName} />}
-        <AvatarFallback>{initials}</AvatarFallback>
-      </Avatar>
+      <Link href={`/friend/${activity.userId}`} className="shrink-0 hover:opacity-80 transition-opacity">
+        <Avatar size="default">
+          {activity.userImage && <AvatarImage src={activity.userImage} alt={activity.userName} />}
+          <AvatarFallback>{initials}</AvatarFallback>
+        </Avatar>
+      </Link>
 
       <div className="flex-1 min-w-0">
         <p className="text-sm leading-relaxed">
-          <span className="font-medium">{activity.userName}</span>{" "}
+          <Link href={`/friend/${activity.userId}`} className="font-medium hover:underline">
+            {activity.userName}
+          </Link>{" "}
           <span className="text-muted-foreground">{label}</span>{" "}
           <span className="font-medium">&lsquo;{activity.targetName}&rsquo;</span>{" "}
           <span className="text-muted-foreground">in</span>{" "}

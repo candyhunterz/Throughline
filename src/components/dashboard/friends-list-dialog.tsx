@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import {
   Dialog,
   DialogContent,
@@ -64,20 +65,26 @@ export function FriendsListDialog({ friends }: FriendsListDialogProps) {
 
               return (
                 <div key={friend.friendshipId} className="flex items-center gap-3 px-1 py-2.5">
-                  <Avatar size="default">
-                    {friend.image && <AvatarImage src={friend.image} alt={friend.name} />}
-                    <AvatarFallback>{initials}</AvatarFallback>
-                  </Avatar>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium truncate">{friend.name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      Friends {formatDistanceToNow(new Date(friend.friendsSince), { addSuffix: true })}
-                    </p>
-                  </div>
+                  <Link
+                    href={`/friend/${friend.userId}`}
+                    onClick={() => setOpen(false)}
+                    className="flex items-center gap-3 flex-1 min-w-0 hover:opacity-80 transition-opacity"
+                  >
+                    <Avatar size="default">
+                      {friend.image && <AvatarImage src={friend.image} alt={friend.name} />}
+                      <AvatarFallback>{initials}</AvatarFallback>
+                    </Avatar>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium truncate">{friend.name}</p>
+                      <p className="text-xs text-muted-foreground">
+                        Friends {formatDistanceToNow(new Date(friend.friendsSince), { addSuffix: true })}
+                      </p>
+                    </div>
+                  </Link>
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                    className="h-8 w-8 text-muted-foreground hover:text-destructive shrink-0"
                     onClick={() => handleRemove(friend.friendshipId, friend.name)}
                     disabled={isPending}
                   >

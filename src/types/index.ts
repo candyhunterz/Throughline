@@ -66,6 +66,7 @@ export type ResourceEntry = {
 export type FriendActivityItem = {
   id: number;
   type: string;
+  userId: string;
   userName: string;
   userImage: string | null;
   curriculumName: string;
@@ -91,4 +92,14 @@ export type FriendListItem = {
   email: string;
   image: string | null;
   friendsSince: Date;
+};
+
+export type FriendProfile = {
+  id: string;
+  name: string;
+  email: string;
+  image: string | null;
+  joinedAt: Date;
+  friendsSince: Date;
+  curriculums: DashboardCurriculum[];
 };
