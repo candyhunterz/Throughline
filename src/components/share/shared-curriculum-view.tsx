@@ -13,10 +13,11 @@ import type { CurriculumWithDetails } from "@/types";
 
 interface SharedCurriculumViewProps {
   curriculum: CurriculumWithDetails;
-  token: string;
+  token?: string;
+  linkPrefix?: string;
 }
 
-export function SharedCurriculumView({ curriculum, token }: SharedCurriculumViewProps) {
+export function SharedCurriculumView({ curriculum, token, linkPrefix }: SharedCurriculumViewProps) {
   const currentWeek = calculateCurrentWeek(curriculum.startDate);
 
   return (
@@ -59,6 +60,7 @@ export function SharedCurriculumView({ curriculum, token }: SharedCurriculumView
                 key={phase.id}
                 phase={phase}
                 token={token}
+                linkPrefix={linkPrefix}
                 curriculumColor={curriculum.color}
                 isBlocked={isPhaseBlocked(phase, curriculum.phases)}
               />

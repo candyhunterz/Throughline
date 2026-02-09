@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth-helpers";
-import type { FriendActivityItem, FriendRequest, FriendListItem, FriendProfile } from "@/types";
+import type { FriendActivityItem, FriendRequest, FriendListItem, FriendProfile, CurriculumWithDetails, PhaseWithDetails } from "@/types";
 
 export async function getFriendActivity(limit = 20): Promise<FriendActivityItem[]> {
   const userId = await requireAuth();
@@ -162,5 +162,69 @@ export async function getFriendProfile(friendId: string): Promise<FriendProfile 
     joinedAt: user.createdAt,
     friendsSince,
     curriculums,
+  };
+}
+
+async function verifyFriendship(userId: string, friendId: string): Promise<boolean> {
+  const friendship = await prisma.friendship.findFirst({
+    where: {
+      status: "accepted",
+      OR: [
+        { senderId: userId, receiverId: friendId },
+        { senderId: friendId, receiverId: userId },
+      ],
+    },
+  });
+  return !!friendship;
+}
+
+export async function getFriendCurriculum(friendId: string, curriculumId: number): Promise<CurriculumWithDetails | null> {
+  const userId = await requireAuth();
+  if (!(await verifyFriendship(userId, friendId))) return null;
+
+  return prisma.curriculum.findFirst({
+    where: { id: curriculumId, userId: friendId, friendVisible: true },
+    include: {
+      phases: {
+        orderBy: { phaseNumber: "asc" },
+        include: {
+          topics: { orderBy: { sortOrder: "asc" } },
+          timeLogs: true,
+          notes: { orderBy: { createdAt: "desc" } },
+          _count: { select: { topics: true, timeLogs: true, notes: true } },
+        },
+      },
+      timeLogs: true,
+      achievements: { orderBy: { date: "desc" } },
+    },
+  });
+}
+
+export async function getFriendPhase(friendId: string, curriculumId: number, phaseId: number): Promise<{ phase: PhaseWithDetails; curriculumName: string; curriculumColor: string } | null> {
+  const userId = await requireAuth();
+  if (!(await verifyFriendship(userId, friendId))) return null;
+
+  const curriculum = await prisma.curriculum.findFirst({
+    where: { id: curriculumId, userId: friendId, friendVisible: true },
+    select: { name: true, color: true },
+  });
+
+  if (!curriculum) return null;
+
+  const phase = await prisma.phase.findFirst({
+    where: { id: phaseId, curriculumId },
+    include: {
+      topics: { orderBy: { sortOrder: "asc" } },
+      timeLogs: { orderBy: { date: "desc" } },
+      notes: { orderBy: [{ pinned: "desc" }, { createdAt: "desc" }] },
+    },
+  });
+
+  if (!phase) return null;
+
+  return {
+    phase,
+    curriculumName: curriculum.name,
+    curriculumColor: curriculum.color,
   };
 }
