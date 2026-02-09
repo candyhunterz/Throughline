@@ -1,17 +1,10 @@
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth-helpers";
-import { startOfWeek, endOfWeek, subWeeks } from "date-fns";
+import { startOfWeek, endOfWeek, subWeeks, getDay } from "date-fns";
 import { calculateStreak } from "@/lib/utils";
+import type { WeeklyReviewData } from "@/types";
 
-export type WeeklyReviewData = {
-  thisWeek: { curriculumId: number; curriculumName: string; color: string; minutes: number }[];
-  lastWeek: { curriculumId: number; curriculumName: string; color: string; minutes: number }[];
-  topicsCompletedThisWeek: number;
-  topicsCompletedLastWeek: number;
-  streak: number;
-  weeklyGoalMinutes: number;
-  totalMinutesThisWeek: number;
-};
+export type { WeeklyReviewData };
 
 export async function getWeeklyReview(): Promise<WeeklyReviewData> {
   const userId = await requireAuth();
@@ -29,13 +22,14 @@ export async function getWeeklyReview(): Promise<WeeklyReviewData> {
     topicsLastWeek,
     allDates,
     curriculums,
+    user,
   ] = await Promise.all([
     prisma.timeLog.findMany({
       where: {
         curriculum: { userId },
         date: { gte: thisWeekStart, lte: thisWeekEnd },
       },
-      select: { minutes: true, curriculumId: true },
+      select: { minutes: true, curriculumId: true, date: true },
     }),
     prisma.timeLog.findMany({
       where: {
@@ -67,6 +61,10 @@ export async function getWeeklyReview(): Promise<WeeklyReviewData> {
       where: { userId, status: "active" },
       select: { id: true, name: true, color: true, weeklyHourGoal: true },
     }),
+    prisma.user.findUnique({
+      where: { id: userId },
+      select: { weeklyDaysGoal: true },
+    }),
   ]);
 
   const curriculumMap = new Map(
@@ -97,6 +95,17 @@ export async function getWeeklyReview(): Promise<WeeklyReviewData> {
   const streak = calculateStreak(allDates.map((d) => d.date));
   const totalMinutesThisWeek = thisWeekLogs.reduce((sum, l) => sum + l.minutes, 0);
 
+  // Compute active days this week (0=Mon through 6=Sun)
+  const activeDaySet = new Set<number>();
+  for (const log of thisWeekLogs) {
+    // getDay returns 0=Sun, 1=Mon ... 6=Sat
+    // Convert to 0=Mon through 6=Sun
+    const jsDay = getDay(log.date);
+    const dayIndex = jsDay === 0 ? 6 : jsDay - 1;
+    activeDaySet.add(dayIndex);
+  }
+  const activeDays = Array.from(activeDaySet).sort();
+
   return {
     thisWeek: aggregateByCurriculum(thisWeekLogs),
     lastWeek: aggregateByCurriculum(lastWeekLogs),
@@ -105,5 +114,8 @@ export async function getWeeklyReview(): Promise<WeeklyReviewData> {
     streak,
     weeklyGoalMinutes: totalGoalMinutes,
     totalMinutesThisWeek,
+    weeklyDaysGoal: user?.weeklyDaysGoal ?? 0,
+    studyDaysThisWeek: activeDaySet.size,
+    activeDays,
   };
 }

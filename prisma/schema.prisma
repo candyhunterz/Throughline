@@ -22,6 +22,7 @@ model User {
   activities          Activity[]
   sentKudos           Kudos[]        @relation("KudosSender")
   receivedKudos       Kudos[]        @relation("KudosReceiver")
+  weeklyDaysGoal Int       @default(0)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 }

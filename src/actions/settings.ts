@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth-helpers";
+import { revalidatePath } from "next/cache";
 
 export async function exportUserData() {
   const userId = await requireAuth();
@@ -83,4 +84,19 @@ export async function importUserData(jsonData: string) {
       },
     });
   }
+}
+
+export async function updateWeeklyDaysGoal(goal: number) {
+  const userId = await requireAuth();
+
+  if (!Number.isInteger(goal) || goal < 0 || goal > 7) {
+    throw new Error("Goal must be between 0 and 7");
+  }
+
+  await prisma.user.update({
+    where: { id: userId },
+    data: { weeklyDaysGoal: goal },
+  });
+
+  revalidatePath("/");
 }

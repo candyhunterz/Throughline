@@ -63,6 +63,19 @@ export type ResourceEntry = {
   curriculumColor: string;
 };
 
+export type WeeklyReviewData = {
+  thisWeek: { curriculumId: number; curriculumName: string; color: string; minutes: number }[];
+  lastWeek: { curriculumId: number; curriculumName: string; color: string; minutes: number }[];
+  topicsCompletedThisWeek: number;
+  topicsCompletedLastWeek: number;
+  streak: number;
+  weeklyGoalMinutes: number;
+  totalMinutesThisWeek: number;
+  weeklyDaysGoal: number;
+  studyDaysThisWeek: number;
+  activeDays: number[];
+};
+
 export type FriendActivityItem = {
   id: number;
   type: string;

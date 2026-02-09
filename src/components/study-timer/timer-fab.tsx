@@ -23,11 +23,18 @@ function formatTime(seconds: number): string {
 }
 
 export function TimerFab() {
-  const { isRunning, elapsedSeconds } = useTimer();
+  const {
+    isRunning,
+    elapsedSeconds,
+    setSelectedCurriculumId,
+    setSelectedPhaseId,
+    start,
+  } = useTimer();
   const [panelOpen, setPanelOpen] = useState(false);
   const [logDialogOpen, setLogDialogOpen] = useState(false);
   const [logMinutes, setLogMinutes] = useState(0);
   const [curriculums, setCurriculums] = useState<TimerCurriculum[]>([]);
+
 
   // Fetch curriculums when panel opens
   useEffect(() => {
@@ -55,6 +62,35 @@ export function TimerFab() {
     window.addEventListener("timer-stopped", handleTimerStopped);
     return () => window.removeEventListener("timer-stopped", handleTimerStopped);
   }, [handleTimerStopped]);
+
+  // Handle timer-start-request from NextUpCard
+  const handleStartRequest = useCallback((e: Event) => {
+    const detail = (e as CustomEvent).detail;
+    const currId = detail.curriculumId as string;
+    const phId = detail.phaseId as string;
+
+    // If timer is already running, just open panel
+    if (isRunning) {
+      setPanelOpen(true);
+      return;
+    }
+
+    // Set curriculum/phase, then start
+    setSelectedCurriculumId(currId);
+    setSelectedPhaseId(phId);
+    start();
+    setPanelOpen(true);
+
+    // Fetch curriculums if not loaded (so panel shows them)
+    if (curriculums.length === 0) {
+      getTimerCurriculums().then(setCurriculums).catch(() => {});
+    }
+  }, [isRunning, setSelectedCurriculumId, setSelectedPhaseId, start, curriculums.length]);
+
+  useEffect(() => {
+    window.addEventListener("timer-start-request", handleStartRequest);
+    return () => window.removeEventListener("timer-start-request", handleStartRequest);
+  }, [handleStartRequest]);
 
   return (
     <>

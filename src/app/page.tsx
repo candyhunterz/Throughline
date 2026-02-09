@@ -1,11 +1,13 @@
 import { getDashboardCurriculums, getDashboardStats } from "@/queries/dashboard";
 import { getHeatmapData } from "@/queries/heatmap";
 import { getWeeklyReview } from "@/queries/weekly-review";
+import { getNextUp } from "@/queries/next-up";
 import { getFriendActivity, getFriendRequests, getFriendsList } from "@/queries/friends";
 import { GlobalStatsBar } from "@/components/dashboard/global-stats-bar";
 import { CurriculumGrid } from "@/components/dashboard/curriculum-grid";
 import { NewCurriculumDialog } from "@/components/dashboard/new-curriculum-dialog";
 import { QuickLogDialog } from "@/components/dashboard/quick-log-dialog";
+import { NextUpCard } from "@/components/dashboard/next-up-card";
 import { WeeklyReviewCard } from "@/components/dashboard/weekly-review-card";
 import { ActivityHeatmap } from "@/components/dashboard/activity-heatmap";
 import { FriendActivityFeed } from "@/components/dashboard/friend-activity-feed";
@@ -16,11 +18,12 @@ import { InviteToast } from "@/components/dashboard/invite-toast";
 import { Plus } from "lucide-react";
 
 export default async function Home() {
-  const [curriculums, stats, heatmapData, weeklyReview, friendActivity, friendRequests, friendsList] = await Promise.all([
+  const [curriculums, stats, heatmapData, weeklyReview, nextUp, friendActivity, friendRequests, friendsList] = await Promise.all([
     getDashboardCurriculums(),
     getDashboardStats(),
     getHeatmapData(),
     getWeeklyReview(),
+    getNextUp(),
     getFriendActivity(),
     getFriendRequests(),
     getFriendsList(),
@@ -44,6 +47,8 @@ export default async function Home() {
       </div>
 
       <GlobalStatsBar stats={stats} />
+
+      <NextUpCard data={nextUp} />
 
       <WeeklyReviewCard data={weeklyReview} />
 

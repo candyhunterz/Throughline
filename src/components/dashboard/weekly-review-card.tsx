@@ -1,9 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { Card } from "@/components/ui/card";
-import { TrendingUp, TrendingDown, Minus, ChevronDown, ChevronUp, Flame } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { TrendingUp, TrendingDown, Minus, ChevronDown, ChevronUp, Flame, Target } from "lucide-react";
 import { formatMinutesToHours } from "@/lib/utils";
+import { updateWeeklyDaysGoal } from "@/actions/settings";
 import type { WeeklyReviewData } from "@/queries/weekly-review";
 
 interface WeeklyReviewCardProps {
@@ -16,6 +19,133 @@ function TrendIcon({ current, previous }: { current: number; previous: number })
   return <Minus className="h-3.5 w-3.5 text-muted-foreground" />;
 }
 
+const DAY_LABELS = ["M", "T", "W", "T", "F", "S", "S"];
+
+function DaysTracker({
+  activeDays,
+  studyDaysThisWeek,
+  weeklyDaysGoal,
+}: {
+  activeDays: number[];
+  studyDaysThisWeek: number;
+  weeklyDaysGoal: number;
+}) {
+  const [goalOpen, setGoalOpen] = useState(false);
+  const [isPending, startTransition] = useTransition();
+
+  const activeSet = new Set(activeDays);
+
+  const handleGoalSelect = (goal: number) => {
+    startTransition(async () => {
+      await updateWeeklyDaysGoal(goal);
+      setGoalOpen(false);
+    });
+  };
+
+  return (
+    <div className="mt-4 pt-3 border-t">
+      <div className="flex items-center justify-between mb-2">
+        <div className="flex items-center gap-4">
+          {DAY_LABELS.map((label, i) => (
+            <div key={i} className="flex flex-col items-center gap-1">
+              <div
+                className={`h-3 w-3 rounded-full transition-colors ${
+                  activeSet.has(i)
+                    ? "bg-primary"
+                    : "bg-muted"
+                }`}
+              />
+              <span className="text-[10px] text-muted-foreground leading-none">{label}</span>
+            </div>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-1.5 text-xs">
+          {weeklyDaysGoal > 0 ? (
+            <Popover open={goalOpen} onOpenChange={setGoalOpen}>
+              <PopoverTrigger asChild>
+                <button
+                  className="flex items-center gap-1 text-muted-foreground hover:text-foreground transition-colors"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <Target className="h-3 w-3" />
+                  <span className="font-mono font-medium">
+                    {studyDaysThisWeek}/{weeklyDaysGoal} days
+                  </span>
+                </button>
+              </PopoverTrigger>
+              <PopoverContent
+                className="w-auto p-2"
+                align="end"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <p className="text-xs text-muted-foreground mb-2 px-1">Days per week goal</p>
+                <div className="flex gap-1">
+                  {[1, 2, 3, 4, 5, 6, 7].map((n) => (
+                    <Button
+                      key={n}
+                      size="sm"
+                      variant={n === weeklyDaysGoal ? "default" : "outline"}
+                      className="h-7 w-7 p-0 text-xs"
+                      disabled={isPending}
+                      onClick={() => handleGoalSelect(n)}
+                    >
+                      {n}
+                    </Button>
+                  ))}
+                  {weeklyDaysGoal > 0 && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 px-2 text-xs text-muted-foreground"
+                      disabled={isPending}
+                      onClick={() => handleGoalSelect(0)}
+                    >
+                      Clear
+                    </Button>
+                  )}
+                </div>
+              </PopoverContent>
+            </Popover>
+          ) : (
+            <Popover open={goalOpen} onOpenChange={setGoalOpen}>
+              <PopoverTrigger asChild>
+                <button
+                  className="text-xs text-muted-foreground hover:text-foreground transition-colors underline-offset-2 hover:underline"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  Set goal
+                </button>
+              </PopoverTrigger>
+              <PopoverContent
+                className="w-auto p-2"
+                align="end"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <p className="text-xs text-muted-foreground mb-2 px-1">Days per week goal</p>
+                <div className="flex gap-1">
+                  {[1, 2, 3, 4, 5, 6, 7].map((n) => (
+                    <Button
+                      key={n}
+                      size="sm"
+                      variant="outline"
+                      className="h-7 w-7 p-0 text-xs"
+                      disabled={isPending}
+                      onClick={() => handleGoalSelect(n)}
+                    >
+                      {n}
+                    </Button>
+                  ))}
+                </div>
+              </PopoverContent>
+            </Popover>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function WeeklyReviewCard({ data }: WeeklyReviewCardProps) {
   const {
     thisWeek,
@@ -25,6 +155,9 @@ export function WeeklyReviewCard({ data }: WeeklyReviewCardProps) {
     streak,
     weeklyGoalMinutes,
     totalMinutesThisWeek,
+    weeklyDaysGoal,
+    studyDaysThisWeek,
+    activeDays,
   } = data;
 
   const [expanded, setExpanded] = useState(false);
@@ -34,7 +167,6 @@ export function WeeklyReviewCard({ data }: WeeklyReviewCardProps) {
     : 0;
 
   // Build combined curriculum list (union of this/last week)
-  const lastWeekMap = new Map(lastWeek.map((c) => [c.curriculumId, c.minutes]));
   const allCurriculumIds = new Set([
     ...thisWeek.map((c) => c.curriculumId),
     ...lastWeek.map((c) => c.curriculumId),
@@ -94,6 +226,13 @@ export function WeeklyReviewCard({ data }: WeeklyReviewCardProps) {
           </div>
         </div>
       </div>
+
+      {/* Days tracker - always visible */}
+      <DaysTracker
+        activeDays={activeDays}
+        studyDaysThisWeek={studyDaysThisWeek}
+        weeklyDaysGoal={weeklyDaysGoal}
+      />
 
       {expanded && (
         <div className="mt-5 space-y-5">
