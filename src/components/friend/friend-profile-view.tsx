@@ -81,58 +81,50 @@ export function FriendProfileView({ profile }: FriendProfileViewProps) {
               );
               const totalTopics = curriculum.phases.reduce((sum, p) => sum + p.topics.length, 0);
 
-              const inner = (
-                <Card className={`p-5 relative overflow-hidden ${curriculum.shareToken ? "hover:bg-accent/50 transition-colors cursor-pointer group" : ""}`}>
-                  <div
-                    className="absolute top-0 left-0 w-1 h-full"
-                    style={{ backgroundColor: curriculum.color }}
-                  />
-                  <div className="pl-3">
-                    <div className="flex items-start justify-between mb-3">
-                      <div className="flex items-center gap-2">
-                        {curriculum.icon && (
-                          <span className="text-lg">{curriculum.icon}</span>
-                        )}
-                        <h3 className={`font-mono font-semibold text-sm ${curriculum.shareToken ? "group-hover:text-primary transition-colors" : ""}`}>
-                          {curriculum.name}
-                        </h3>
-                      </div>
-                      <Badge variant="outline" className={STATUS_COLORS[curriculum.status]}>
-                        {STATUS_LABELS[curriculum.status]}
-                      </Badge>
-                    </div>
-
-                    {curriculum.description && (
-                      <p className="text-xs text-muted-foreground mb-3 line-clamp-2">{curriculum.description}</p>
-                    )}
-
-                    <div className="space-y-3">
-                      <div>
-                        <div className="flex justify-between text-xs text-muted-foreground mb-1">
-                          <span>{completedPhases}/{totalPhases} phases</span>
-                          <span>{Math.round(progressPercent)}%</span>
+              return (
+                <Link key={curriculum.id} href={`/friend/${profile.id}/curriculum/${curriculum.id}`}>
+                  <Card className="p-5 relative overflow-hidden hover:bg-accent/50 transition-colors cursor-pointer group">
+                    <div
+                      className="absolute top-0 left-0 w-1 h-full"
+                      style={{ backgroundColor: curriculum.color }}
+                    />
+                    <div className="pl-3">
+                      <div className="flex items-start justify-between mb-3">
+                        <div className="flex items-center gap-2">
+                          {curriculum.icon && (
+                            <span className="text-lg">{curriculum.icon}</span>
+                          )}
+                          <h3 className="font-mono font-semibold text-sm group-hover:text-primary transition-colors">
+                            {curriculum.name}
+                          </h3>
                         </div>
-                        <Progress value={progressPercent} className="h-1.5" />
+                        <Badge variant="outline" className={STATUS_COLORS[curriculum.status]}>
+                          {STATUS_LABELS[curriculum.status]}
+                        </Badge>
                       </div>
 
-                      <div className="flex items-center justify-between text-xs text-muted-foreground">
-                        <span>{formatMinutesToHours(totalMinutes)} / {totalEstimated}h logged</span>
-                        <span>{completedTopics}/{totalTopics} topics</span>
+                      {curriculum.description && (
+                        <p className="text-xs text-muted-foreground mb-3 line-clamp-2">{curriculum.description}</p>
+                      )}
+
+                      <div className="space-y-3">
+                        <div>
+                          <div className="flex justify-between text-xs text-muted-foreground mb-1">
+                            <span>{completedPhases}/{totalPhases} phases</span>
+                            <span>{Math.round(progressPercent)}%</span>
+                          </div>
+                          <Progress value={progressPercent} className="h-1.5" />
+                        </div>
+
+                        <div className="flex items-center justify-between text-xs text-muted-foreground">
+                          <span>{formatMinutesToHours(totalMinutes)} / {totalEstimated}h logged</span>
+                          <span>{completedTopics}/{totalTopics} topics</span>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                </Card>
+                  </Card>
+                </Link>
               );
-
-              if (curriculum.shareToken) {
-                return (
-                  <Link key={curriculum.id} href={`/share/${curriculum.shareToken}`}>
-                    {inner}
-                  </Link>
-                );
-              }
-
-              return <div key={curriculum.id}>{inner}</div>;
             })}
           </div>
         )}

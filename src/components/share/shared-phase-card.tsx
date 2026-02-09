@@ -11,19 +11,21 @@ import type { PhaseWithDetails } from "@/types";
 
 interface SharedPhaseCardProps {
   phase: PhaseWithDetails;
-  token: string;
+  token?: string;
+  linkPrefix?: string;
   curriculumColor: string;
   isBlocked?: boolean;
 }
 
-export function SharedPhaseCard({ phase, token, curriculumColor, isBlocked }: SharedPhaseCardProps) {
+export function SharedPhaseCard({ phase, token, linkPrefix, curriculumColor, isBlocked }: SharedPhaseCardProps) {
   const completedTopics = phase.topics.filter((t) => t.completed).length;
   const totalTopics = phase.topics.length;
   const topicProgress = totalTopics > 0 ? (completedTopics / totalTopics) * 100 : 0;
   const totalMinutes = phase.timeLogs.reduce((sum, log) => sum + log.minutes, 0);
+  const prefix = linkPrefix ?? `/share/${token}`;
 
   return (
-    <Link href={`/share/${token}/phase/${phase.id}`}>
+    <Link href={`${prefix}/phase/${phase.id}`}>
       <Card className={`p-4 hover:bg-accent/50 transition-colors cursor-pointer group relative overflow-hidden ${isBlocked ? "opacity-60" : ""}`}>
         <div
           className="absolute top-0 left-0 w-1 h-full opacity-60"

@@ -14,20 +14,22 @@ import type { PhaseWithDetails } from "@/types";
 
 interface SharedPhaseViewProps {
   phase: PhaseWithDetails;
-  token: string;
+  token?: string;
+  backHref?: string;
   curriculumName: string;
   curriculumColor: string;
 }
 
-export function SharedPhaseView({ phase, token, curriculumName, curriculumColor }: SharedPhaseViewProps) {
+export function SharedPhaseView({ phase, token, backHref, curriculumName, curriculumColor }: SharedPhaseViewProps) {
   const totalMinutes = phase.timeLogs.reduce((sum, log) => sum + log.minutes, 0);
+  const backLink = backHref ?? `/share/${token}`;
 
   return (
     <div>
       {/* Header */}
       <div className="mb-8">
         <Link
-          href={`/share/${token}`}
+          href={backLink}
           className="text-sm text-muted-foreground hover:text-foreground flex items-center gap-1 mb-4"
         >
           <ArrowLeft className="h-3 w-3" />
