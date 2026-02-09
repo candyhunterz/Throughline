@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card } from "@/components/ui/card";
-import { Clock, Plus, Trash2, X } from "lucide-react";
+import { Clock, Plus, Trash2, X, ChevronDown, ChevronUp } from "lucide-react";
 import { createTimeLog, deleteTimeLog } from "@/actions/timelog";
 import { formatMinutesToHours } from "@/lib/utils";
 import { format } from "date-fns";
@@ -13,6 +13,7 @@ import { toast } from "sonner";
 import type { TimeLog } from "@/generated/prisma/client";
 
 const QUICK_MINUTES = [15, 30, 45, 60, 90, 120];
+const INITIAL_DISPLAY_COUNT = 5;
 
 interface TimeLogSectionProps {
   timeLogs: TimeLog[];
@@ -24,6 +25,7 @@ export function TimeLogSection({ timeLogs, curriculumId, phaseId }: TimeLogSecti
   const [isAdding, setIsAdding] = useState(false);
   const [isPending, startTransition] = useTransition();
   const [selectedMinutes, setSelectedMinutes] = useState("30");
+  const [showAll, setShowAll] = useState(false);
 
   const totalMinutes = timeLogs.reduce((sum, log) => sum + log.minutes, 0);
 
@@ -128,7 +130,7 @@ export function TimeLogSection({ timeLogs, curriculumId, phaseId }: TimeLogSecti
         <p className="text-sm text-muted-foreground">No time logged yet.</p>
       ) : (
         <div className="space-y-1">
-          {timeLogs.map((log) => (
+          {(showAll ? timeLogs : timeLogs.slice(0, INITIAL_DISPLAY_COUNT)).map((log) => (
             <div key={log.id} className="flex items-center gap-2 sm:gap-3 p-2 rounded-md hover:bg-accent/50 group text-sm flex-wrap sm:flex-nowrap">
               <Clock className="h-3.5 w-3.5 text-muted-foreground shrink-0 hidden sm:block" />
               <span className="font-mono text-primary font-medium shrink-0">{formatMinutesToHours(log.minutes)}</span>
@@ -147,6 +149,26 @@ export function TimeLogSection({ timeLogs, curriculumId, phaseId }: TimeLogSecti
               </Button>
             </div>
           ))}
+          {timeLogs.length > INITIAL_DISPLAY_COUNT && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="w-full text-muted-foreground hover:text-foreground mt-2"
+              onClick={() => setShowAll(!showAll)}
+            >
+              {showAll ? (
+                <>
+                  <ChevronUp className="mr-1 h-3 w-3" />
+                  Show less
+                </>
+              ) : (
+                <>
+                  <ChevronDown className="mr-1 h-3 w-3" />
+                  View all {timeLogs.length} entries
+                </>
+              )}
+            </Button>
+          )}
         </div>
       )}
     </div>

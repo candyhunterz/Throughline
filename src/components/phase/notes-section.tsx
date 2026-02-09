@@ -4,13 +4,15 @@ import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Card } from "@/components/ui/card";
-import { Plus, Trash2, Pencil, X, Eye, Code, Pin } from "lucide-react";
+import { Plus, Trash2, Pencil, X, Eye, Code, Pin, ChevronDown, ChevronUp } from "lucide-react";
 import { createNote, updateNote, deleteNote, toggleNotePin } from "@/actions/note";
 import { format } from "date-fns";
 import { toast } from "sonner";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Note } from "@/generated/prisma/client";
+
+const INITIAL_DISPLAY_COUNT = 5;
 
 interface NotesSectionProps {
   notes: Note[];
@@ -25,6 +27,7 @@ export function NotesSection({ notes, curriculumId, phaseId }: NotesSectionProps
   const [editContent, setEditContent] = useState("");
   const [newContent, setNewContent] = useState("");
   const [previewMode, setPreviewMode] = useState(false);
+  const [showAll, setShowAll] = useState(false);
 
   function handleCreate(formData: FormData) {
     formData.set("content", newContent);
@@ -133,53 +136,81 @@ export function NotesSection({ notes, curriculumId, phaseId }: NotesSectionProps
 
       {notes.length === 0 && !isAdding ? (
         <p className="text-sm text-muted-foreground">No notes yet.</p>
-      ) : (
-        <div className="space-y-3">
-          {notes.map((note) => (
-            <Card key={note.id} className={`p-4 group ${note.pinned ? "border-primary/30 bg-primary/5" : ""}`}>
-              {editingId === note.id ? (
-                <div>
-                  <Textarea
-                    value={editContent}
-                    onChange={(e) => setEditContent(e.target.value)}
-                    rows={4}
-                    className="mb-3"
-                  />
-                  <div className="flex gap-2 justify-end">
-                    <Button variant="ghost" size="sm" onClick={() => setEditingId(null)}>Cancel</Button>
-                    <Button size="sm" onClick={() => handleUpdate(note.id)} disabled={isPending}>
-                      {isPending ? "Saving..." : "Update"}
-                    </Button>
-                  </div>
-                </div>
-              ) : (
-                <div>
-                  <div className="prose prose-sm prose-invert max-w-none mb-2 overflow-x-auto">
-                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{note.content}</ReactMarkdown>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs text-muted-foreground">
-                      {format(new Date(note.createdAt), "MMM d, yyyy 'at' h:mm a")}
-                      {note.updatedAt > note.createdAt && " (edited)"}
-                    </span>
-                    <div className="flex gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
-                      <Button variant="ghost" size="icon" className={`h-6 w-6 ${note.pinned ? "opacity-100 text-primary" : ""}`} onClick={() => handleTogglePin(note.id)} title={note.pinned ? "Unpin" : "Pin"}>
-                        <Pin className="h-3 w-3" />
-                      </Button>
-                      <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => startEditing(note)}>
-                        <Pencil className="h-3 w-3" />
-                      </Button>
-                      <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => handleDelete(note.id)}>
-                        <Trash2 className="h-3 w-3 text-destructive" />
+      ) : (() => {
+        const pinnedNotes = notes.filter(n => n.pinned);
+        const unpinnedNotes = notes.filter(n => !n.pinned);
+        const visibleUnpinned = showAll ? unpinnedNotes : unpinnedNotes.slice(0, Math.max(0, INITIAL_DISPLAY_COUNT - pinnedNotes.length));
+        const displayedNotes = [...pinnedNotes, ...visibleUnpinned];
+        const hiddenCount = notes.length - displayedNotes.length;
+
+        return (
+          <div className="space-y-3">
+            {displayedNotes.map((note) => (
+              <Card key={note.id} className={`p-4 group ${note.pinned ? "border-primary/30 bg-primary/5" : ""}`}>
+                {editingId === note.id ? (
+                  <div>
+                    <Textarea
+                      value={editContent}
+                      onChange={(e) => setEditContent(e.target.value)}
+                      rows={4}
+                      className="mb-3"
+                    />
+                    <div className="flex gap-2 justify-end">
+                      <Button variant="ghost" size="sm" onClick={() => setEditingId(null)}>Cancel</Button>
+                      <Button size="sm" onClick={() => handleUpdate(note.id)} disabled={isPending}>
+                        {isPending ? "Saving..." : "Update"}
                       </Button>
                     </div>
                   </div>
-                </div>
-              )}
-            </Card>
-          ))}
-        </div>
-      )}
+                ) : (
+                  <div>
+                    <div className="prose prose-sm prose-invert max-w-none mb-2 overflow-x-auto">
+                      <ReactMarkdown remarkPlugins={[remarkGfm]}>{note.content}</ReactMarkdown>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs text-muted-foreground">
+                        {format(new Date(note.createdAt), "MMM d, yyyy 'at' h:mm a")}
+                        {note.updatedAt > note.createdAt && " (edited)"}
+                      </span>
+                      <div className="flex gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                        <Button variant="ghost" size="icon" className={`h-6 w-6 ${note.pinned ? "opacity-100 text-primary" : ""}`} onClick={() => handleTogglePin(note.id)} title={note.pinned ? "Unpin" : "Pin"}>
+                          <Pin className="h-3 w-3" />
+                        </Button>
+                        <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => startEditing(note)}>
+                          <Pencil className="h-3 w-3" />
+                        </Button>
+                        <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => handleDelete(note.id)}>
+                          <Trash2 className="h-3 w-3 text-destructive" />
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </Card>
+            ))}
+            {hiddenCount > 0 || showAll ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="w-full text-muted-foreground hover:text-foreground"
+                onClick={() => setShowAll(!showAll)}
+              >
+                {showAll ? (
+                  <>
+                    <ChevronUp className="mr-1 h-3 w-3" />
+                    Show less
+                  </>
+                ) : (
+                  <>
+                    <ChevronDown className="mr-1 h-3 w-3" />
+                    View all {notes.length} notes
+                  </>
+                )}
+              </Button>
+            ) : null}
+          </div>
+        );
+      })()}
     </div>
   );
 }
