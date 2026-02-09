@@ -63,12 +63,12 @@ export function DependencyTimeline({ phases }: DependencyTimelineProps) {
   const weekMarkers = Array.from({ length: maxWeek }, (_, i) => i + 1);
 
   return (
-    <div className="w-full overflow-x-auto rounded-lg border border-border bg-card">
+    <div className="w-full max-w-full overflow-x-auto rounded-lg border border-border bg-card">
       <svg
         width={svgWidth}
         height={svgHeight}
         viewBox={`0 0 ${svgWidth} ${svgHeight}`}
-        className="min-w-full"
+        className="block"
       >
         {/* Week header labels */}
         {weekMarkers.map((week) => (
