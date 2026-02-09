@@ -50,7 +50,7 @@ export function PhaseCard({ phase, curriculumId, curriculumColor, isFirst, isLas
   }
 
   return (
-    <Card className={`p-4 hover:bg-accent/50 transition-colors cursor-pointer group relative overflow-hidden ${isBlocked ? "opacity-60" : ""}`}>
+    <Card className={`p-4 hover:bg-accent/50 active:bg-accent/70 transition-colors cursor-pointer group relative overflow-hidden ${isBlocked ? "opacity-60" : ""}`}>
       <div
         className="absolute top-0 left-0 w-1 h-full opacity-60"
         style={{ backgroundColor: curriculumColor }}

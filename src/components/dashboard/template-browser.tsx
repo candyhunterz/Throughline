@@ -44,7 +44,7 @@ export function TemplateBrowser({ onSelectTemplate, disabled }: TemplateBrowserP
               onClick={() => onSelectTemplate(template)}
               className="text-left w-full"
             >
-              <Card className="p-4 hover:bg-accent/50 transition-colors cursor-pointer h-full border-dashed">
+              <Card className="p-4 hover:bg-accent/50 active:bg-accent/70 transition-colors cursor-pointer h-full border-dashed">
                 <div className="flex items-start gap-3">
                   <span className="text-2xl">{template.icon}</span>
                   <div className="flex-1 min-w-0">

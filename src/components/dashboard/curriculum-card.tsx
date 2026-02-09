@@ -24,7 +24,7 @@ export function CurriculumCard({ curriculum }: CurriculumCardProps) {
 
   return (
     <Link href={`/curriculum/${curriculum.id}`}>
-      <Card className="p-5 hover:bg-accent/50 transition-colors cursor-pointer group relative overflow-hidden">
+      <Card className="p-5 hover:bg-accent/50 active:bg-accent/70 transition-colors cursor-pointer group relative overflow-hidden">
         <div
           className="absolute top-0 left-0 w-1 h-full"
           style={{ backgroundColor: curriculum.color }}

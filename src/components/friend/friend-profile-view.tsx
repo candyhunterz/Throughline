@@ -83,7 +83,7 @@ export function FriendProfileView({ profile }: FriendProfileViewProps) {
 
               return (
                 <Link key={curriculum.id} href={`/friend/${profile.id}/curriculum/${curriculum.id}`}>
-                  <Card className="p-5 relative overflow-hidden hover:bg-accent/50 transition-colors cursor-pointer group">
+                  <Card className="p-5 relative overflow-hidden hover:bg-accent/50 active:bg-accent/70 transition-colors cursor-pointer group">
                     <div
                       className="absolute top-0 left-0 w-1 h-full"
                       style={{ backgroundColor: curriculum.color }}
