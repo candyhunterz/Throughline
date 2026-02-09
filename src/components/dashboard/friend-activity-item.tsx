@@ -22,19 +22,15 @@ export function FriendActivityItemCard({ activity }: FriendActivityItemCardProps
   const label = ACTIVITY_TYPE_LABELS[activity.type] || "did something in";
 
   return (
-    <div className="flex items-start gap-3 py-3">
-      <Link href={`/friend/${activity.userId}`} className="shrink-0 hover:opacity-80 transition-opacity">
-        <Avatar size="default">
-          {activity.userImage && <AvatarImage src={activity.userImage} alt={activity.userName} />}
-          <AvatarFallback>{initials}</AvatarFallback>
-        </Avatar>
-      </Link>
+    <Link href={`/friend/${activity.userId}`} className="flex items-start gap-3 py-3 rounded-md hover:bg-accent/50 active:bg-accent/70 transition-colors -mx-2 px-2">
+      <Avatar size="default" className="shrink-0">
+        {activity.userImage && <AvatarImage src={activity.userImage} alt={activity.userName} />}
+        <AvatarFallback>{initials}</AvatarFallback>
+      </Avatar>
 
       <div className="flex-1 min-w-0">
         <p className="text-sm leading-relaxed">
-          <Link href={`/friend/${activity.userId}`} className="font-medium hover:underline">
-            {activity.userName}
-          </Link>{" "}
+          <span className="font-medium">{activity.userName}</span>{" "}
           <span className="text-muted-foreground">{label}</span>{" "}
           <span className="font-medium">&lsquo;{activity.targetName}&rsquo;</span>{" "}
           <span className="text-muted-foreground">in</span>{" "}
@@ -48,11 +44,13 @@ export function FriendActivityItemCard({ activity }: FriendActivityItemCardProps
         </p>
       </div>
 
-      <KudosButton
-        activityId={activity.id}
-        kudosCount={activity.kudosCount}
-        hasGivenKudos={activity.hasGivenKudos}
-      />
-    </div>
+      <div onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}>
+        <KudosButton
+          activityId={activity.id}
+          kudosCount={activity.kudosCount}
+          hasGivenKudos={activity.hasGivenKudos}
+        />
+      </div>
+    </Link>
   );
 }

@@ -58,18 +58,18 @@ export function WeeklyReviewCard({ data }: WeeklyReviewCardProps) {
   );
 
   return (
-    <Card className="p-5">
-      <button
-        className="w-full flex items-center justify-between"
-        onClick={() => setExpanded(!expanded)}
-      >
+    <Card
+      className="p-5 cursor-pointer hover:bg-accent/50 active:bg-accent/70 transition-colors"
+      onClick={() => setExpanded(!expanded)}
+    >
+      <div className="w-full flex items-center justify-between">
         <h3 className="font-mono font-semibold text-sm">Weekly Review</h3>
         {expanded ? (
           <ChevronUp className="h-4 w-4 text-muted-foreground" />
         ) : (
           <ChevronDown className="h-4 w-4 text-muted-foreground" />
         )}
-      </button>
+      </div>
 
       {/* Summary row always visible */}
       <div className="mt-3 grid grid-cols-3 gap-4 text-center">

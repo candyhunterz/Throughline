@@ -10,11 +10,14 @@ export default auth((req) => {
   const isAuthRoute = pathname.startsWith("/api/auth");
   const isLoginPage = pathname === "/login";
   const isShareRoute = pathname.startsWith("/share/");
+  const isInviteRoute = pathname.startsWith("/invite/");
 
-  if (isAuthRoute || isShareRoute) return;
+  if (isAuthRoute || isShareRoute || isInviteRoute) return;
 
   if (!isLoggedIn && !isLoginPage) {
-    return Response.redirect(new URL("/login", req.nextUrl));
+    const loginUrl = new URL("/login", req.nextUrl);
+    loginUrl.searchParams.set("callbackUrl", pathname);
+    return Response.redirect(loginUrl);
   }
 
   if (isLoggedIn && isLoginPage) {

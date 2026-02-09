@@ -16,9 +16,10 @@ export default async function InvitePage({
 
   try {
     await acceptFriendInvite(token);
-  } catch {
-    // If the invite is invalid/expired, just redirect to home
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Invalid invite link";
+    redirect(`/?invite_error=${encodeURIComponent(message)}`);
   }
 
-  redirect("/");
+  redirect("/?invite_accepted=true");
 }

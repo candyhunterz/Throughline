@@ -12,6 +12,7 @@ import { FriendActivityFeed } from "@/components/dashboard/friend-activity-feed"
 import { FriendRequestsPopover } from "@/components/dashboard/friend-requests-popover";
 import { AddFriendDialog } from "@/components/dashboard/add-friend-dialog";
 import { FriendsListDialog } from "@/components/dashboard/friends-list-dialog";
+import { InviteToast } from "@/components/dashboard/invite-toast";
 import { Plus } from "lucide-react";
 
 export default async function Home() {
@@ -27,6 +28,7 @@ export default async function Home() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8">
+      <InviteToast />
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
         <div>
           <h1 className="font-mono text-2xl font-bold tracking-tight">Dashboard</h1>
