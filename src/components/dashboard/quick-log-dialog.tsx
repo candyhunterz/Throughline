@@ -37,20 +37,28 @@ export function QuickLogDialog({ curriculums }: QuickLogDialogProps) {
       toast.error("Select a curriculum");
       return;
     }
+    const parsedId = Number(selectedCurriculum);
+    if (!Number.isFinite(parsedId)) {
+      toast.error("Invalid curriculum selection");
+      return;
+    }
+
     formData.set("date", new Date().toISOString());
     formData.set("minutes", minutes);
     if (selectedPhase) formData.set("phaseId", selectedPhase);
 
     startTransition(async () => {
       try {
-        await createTimeLog(parseInt(selectedCurriculum), formData);
+        await createTimeLog(parsedId, formData);
         toast.success("Time logged!");
         setOpen(false);
         setSelectedCurriculum("");
         setSelectedPhase("");
         setMinutes("30");
-      } catch {
-        toast.error("Failed to log time");
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "Unknown error";
+        console.error("Failed to log time:", err);
+        toast.error(`Failed to log time: ${message}`);
       }
     });
   }

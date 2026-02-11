@@ -8,16 +8,28 @@ import { timeLogSchema } from "@/lib/validations";
 export async function createTimeLog(curriculumId: number, formData: FormData) {
   const userId = await requireAuth();
 
+  if (!curriculumId || !Number.isFinite(curriculumId)) {
+    throw new Error(`Invalid curriculum ID: ${curriculumId}`);
+  }
+
   const curriculum = await prisma.curriculum.findFirst({
     where: { id: curriculumId, userId },
   });
-  if (!curriculum) throw new Error("Not authorized");
+  if (!curriculum) throw new Error(`Curriculum ${curriculumId} not found for user`);
 
   const raw = Object.fromEntries(formData);
   const parsed = timeLogSchema.parse({
     ...raw,
     phaseId: raw.phaseId || undefined,
   });
+
+  // Validate phaseId belongs to this curriculum if provided
+  if (parsed.phaseId) {
+    const phase = await prisma.phase.findFirst({
+      where: { id: parsed.phaseId, curriculumId },
+    });
+    if (!phase) throw new Error("Phase not found in this curriculum");
+  }
 
   await prisma.timeLog.create({
     data: {

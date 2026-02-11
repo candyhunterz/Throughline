@@ -77,13 +77,21 @@ export function TimerLogDialog({
     formData.set("minutes", minutes);
     if (phaseId) formData.set("phaseId", phaseId);
 
+    const parsedId = Number(curriculumId);
+    if (!Number.isFinite(parsedId)) {
+      toast.error("Invalid curriculum selection");
+      return;
+    }
+
     startTransition(async () => {
       try {
-        await createTimeLog(parseInt(curriculumId), formData);
+        await createTimeLog(parsedId, formData);
         toast.success("Study session logged!");
         onLogged();
-      } catch {
-        toast.error("Failed to log time");
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "Unknown error";
+        console.error("Failed to log time:", err);
+        toast.error(`Failed to log time: ${message}`);
       }
     });
   }

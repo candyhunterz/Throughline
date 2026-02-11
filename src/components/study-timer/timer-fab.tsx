@@ -61,16 +61,21 @@ export function TimerFab() {
     setPanelOpen(false);
 
     // Auto-log when curriculum/phase are known (e.g. started from Next Up card)
-    if (curriculumId && phaseId) {
+    const parsedCurriculumId = Number(curriculumId);
+    if (curriculumId && phaseId && Number.isFinite(parsedCurriculumId)) {
       try {
         const formData = new FormData();
         formData.set("date", new Date().toISOString().split("T")[0]);
         formData.set("minutes", String(mins));
         formData.set("phaseId", phaseId);
-        await createTimeLog(Number(curriculumId), formData);
+        await createTimeLog(parsedCurriculumId, formData);
         toast.success(`Logged ${mins} min`);
-      } catch {
-        toast.error("Failed to log time");
+      } catch (err) {
+        console.error("Auto-log failed, falling back to dialog:", err);
+        // Fall back to manual dialog so the user can retry
+        setLogMinutes(mins);
+        setLogDialogOpen(true);
+        toast.error("Auto-log failed — please log manually");
       }
     } else {
       // Manual timer without curriculum/phase — show the dialog
