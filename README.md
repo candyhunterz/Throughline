@@ -1,36 +1,131 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Throughline
 
-## Getting Started
+Throughline is an API-first learning tracker. It remains a normal authenticated Next.js web app with a UI, while also exposing a scoped Agent API that external agents such as Hermes can use as a persistent learning-state backend.
 
-First, run the development server:
+Throughline owns:
+
+- users and authentication
+- curriculums, phases, topics, notes, and time logs
+- progress and weekly summaries
+- compact agent context snapshots
+- user-owned API tokens for external agent access
+
+Hermes owns planning and coaching decisions. Throughline does not implement Hermes, cron, notifications, MCP, or planner logic.
+
+## Stack
+
+- Next.js App Router
+- TypeScript
+- Prisma
+- PostgreSQL
+- Auth.js / NextAuth
+- Google OAuth
+- Zod
+- Vitest
+
+## Setup
+
+Install dependencies:
+
+```bash
+npm install
+```
+
+Create `.env` from `.env.example` and set:
+
+```bash
+DATABASE_URL="postgresql://..."
+AUTH_SECRET="..."
+AUTH_GOOGLE_ID="..."
+AUTH_GOOGLE_SECRET="..."
+```
+
+Apply migrations:
+
+```bash
+npx prisma migrate deploy
+```
+
+Generate Prisma client:
+
+```bash
+npx prisma generate
+```
+
+Run the app:
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open `http://localhost:3000`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## API And Hermes
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+The Agent API is documented in:
 
-## Learn More
+- [docs/API.md](docs/API.md)
+- [docs/HERMES.md](docs/HERMES.md)
 
-To learn more about Next.js, take a look at the following resources:
+Hermes can authenticate with a user-owned bearer token:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+Authorization: Bearer tl_...
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Important endpoints:
 
-## Deploy on Vercel
+- `GET /api/agent/context`
+- `POST /api/agent/curriculums/import`
+- `GET /api/weekly-summary`
+- `POST /api/time-logs`
+- `POST /api/topics/:topicId/complete`
+- `POST /api/phases/:phaseId/notes`
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Nested curriculum imports support `idempotencyKey` so Hermes can safely retry without creating duplicate curriculums.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Tests
+
+Run unit tests:
+
+```bash
+npm test
+```
+
+Run real Postgres integration tests:
+
+```bash
+$env:TEST_DATABASE_URL="postgresql://postgres:postgres@localhost:5432/throughline_test"
+npm run test:integration
+```
+
+Integration setup is documented in [docs/TESTING.md](docs/TESTING.md).
+
+## Checks
+
+Before shipping changes:
+
+```bash
+npm test
+npx tsc --noEmit
+npm run lint
+npm run build
+```
+
+## Deployment
+
+For deployed environments, apply migrations before or during deployment:
+
+```bash
+npx prisma migrate deploy
+```
+
+Required environment variables are the same as local setup. If running integration tests in CI, provide a disposable `TEST_DATABASE_URL`.
+
+## Project Notes
+
+- API route handlers live under `src/app/api`.
+- API helpers live under `src/lib/api`.
+- Learning business logic lives under `src/lib/learning`.
+- Prisma schema lives in `prisma/schema.prisma`.
+- Existing web UI and server actions remain intact.

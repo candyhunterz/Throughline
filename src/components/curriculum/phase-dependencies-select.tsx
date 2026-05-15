@@ -19,7 +19,6 @@ interface PhaseDependenciesSelectProps {
 }
 
 export function PhaseDependenciesSelect({
-  curriculumId,
   phaseId,
   phases,
   currentDependencies,

@@ -10,7 +10,7 @@ import { ArrowLeft, Trash2, Copy, Share2, Eye, EyeOff } from "lucide-react";
 import { updateCurriculumStatus, deleteCurriculum, toggleFriendVisibility } from "@/actions/curriculum";
 import { duplicateCurriculum } from "@/actions/duplicate";
 import { calculateCurrentWeek } from "@/lib/utils";
-import { STATUS_COLORS, STATUS_LABELS, CURRICULUM_STATUSES } from "@/lib/constants";
+import { STATUS_LABELS, CURRICULUM_STATUSES } from "@/lib/constants";
 import { toast } from "sonner";
 import { ShareDialog } from "./share-dialog";
 import type { CurriculumWithDetails } from "@/types";

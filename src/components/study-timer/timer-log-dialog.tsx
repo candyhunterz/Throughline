@@ -52,6 +52,8 @@ export function TimerLogDialog({
   // Sync from timer context + defaultMinutes when dialog opens
   useEffect(() => {
     if (open) {
+      // The dialog form intentionally resets from the timer snapshot each time it opens.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setCurriculumId(selectedCurriculumId || "");
       setPhaseId(selectedPhaseId || "");
       setMinutes(defaultMinutes.toString());

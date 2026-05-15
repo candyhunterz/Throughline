@@ -4,6 +4,52 @@ import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth-helpers";
 import { revalidatePath } from "next/cache";
 
+type ImportedTopic = {
+  name: string;
+  courseName?: string | null;
+  resourceUrl?: string | null;
+  estimatedHours?: number | null;
+  cost?: number | null;
+  completed?: boolean;
+  sortOrder?: number;
+};
+
+type ImportedTimeLog = {
+  date: string | Date;
+  minutes: number;
+  description?: string | null;
+};
+
+type ImportedNote = {
+  content: string;
+};
+
+type ImportedPhase = {
+  name: string;
+  phaseNumber: number;
+  description?: string | null;
+  status?: string;
+  weekStart?: number;
+  weekEnd?: number;
+  estimatedHours?: number;
+  checkpoint?: string | null;
+  topics?: ImportedTopic[];
+  timeLogs?: ImportedTimeLog[];
+  notes?: ImportedNote[];
+};
+
+type ImportedCurriculum = {
+  name: string;
+  description?: string | null;
+  color?: string | null;
+  icon?: string | null;
+  status?: string;
+  startDate?: string | Date | null;
+  weeklyHourGoal?: number | null;
+  budget?: number | null;
+  phases?: ImportedPhase[];
+};
+
 export async function exportUserData() {
   const userId = await requireAuth();
 
@@ -27,13 +73,15 @@ export async function exportUserData() {
 export async function importUserData(jsonData: string) {
   const userId = await requireAuth();
 
-  const data = JSON.parse(jsonData);
+  const data: unknown = JSON.parse(jsonData);
 
   if (!Array.isArray(data)) {
     throw new Error("Invalid data format: expected an array of curriculums");
   }
 
-  for (const curriculum of data) {
+  const curriculums = data as ImportedCurriculum[];
+
+  for (const curriculum of curriculums) {
     await prisma.curriculum.create({
       data: {
         userId,
@@ -46,7 +94,7 @@ export async function importUserData(jsonData: string) {
         weeklyHourGoal: curriculum.weeklyHourGoal,
         budget: curriculum.budget,
         phases: {
-          create: (curriculum.phases || []).map((phase: any) => ({
+          create: (curriculum.phases || []).map((phase) => ({
             name: phase.name,
             phaseNumber: phase.phaseNumber,
             description: phase.description || "",
@@ -56,7 +104,7 @@ export async function importUserData(jsonData: string) {
             estimatedHours: phase.estimatedHours || 0,
             checkpoint: phase.checkpoint,
             topics: {
-              create: (phase.topics || []).map((topic: any) => ({
+              create: (phase.topics || []).map((topic) => ({
                 name: topic.name,
                 courseName: topic.courseName,
                 resourceUrl: topic.resourceUrl,
@@ -67,7 +115,7 @@ export async function importUserData(jsonData: string) {
               })),
             },
             timeLogs: {
-              create: (phase.timeLogs || []).map((log: any) => ({
+              create: (phase.timeLogs || []).map((log) => ({
                 curriculumId: 0, // Will be set after creation
                 date: new Date(log.date),
                 minutes: log.minutes,
@@ -75,7 +123,7 @@ export async function importUserData(jsonData: string) {
               })),
             },
             notes: {
-              create: (phase.notes || []).map((note: any) => ({
+              create: (phase.notes || []).map((note) => ({
                 content: note.content,
               })),
             },

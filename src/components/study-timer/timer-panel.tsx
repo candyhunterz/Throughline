@@ -32,7 +32,7 @@ function formatDisplay(totalSeconds: number): string {
 const POMODORO_WORK_SECONDS = 25 * 60;
 const POMODORO_BREAK_SECONDS = 5 * 60;
 
-export function TimerPanel({ curriculums, onClose }: TimerPanelProps) {
+export function TimerPanel({ curriculums }: TimerPanelProps) {
   const {
     mode,
     isRunning,

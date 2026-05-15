@@ -1,4 +1,4 @@
-import type { Curriculum, Phase, Topic, TimeLog, Note, Achievement, Friendship } from "@/generated/prisma/client";
+import type { Curriculum, Phase, Topic, TimeLog, Note, Achievement } from "@/generated/prisma/client";
 
 export type PhaseWithDetails = Phase & {
   topics: Topic[];

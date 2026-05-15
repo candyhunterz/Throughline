@@ -1,8 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { Badge } from "@/components/ui/badge";
-import { Card } from "@/components/ui/card";
 import { ExternalLink, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { ResourceEntry } from "@/types";

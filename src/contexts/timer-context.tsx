@@ -103,6 +103,8 @@ export function TimerProvider({ children }: { children: ReactNode }) {
       if (!raw) return;
       const data: PersistedTimerData = JSON.parse(raw);
 
+      // Restore persisted client-only timer state after mount.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setModeState(data.mode);
       setPomodoroCount(data.pomodoroCount);
       setPomodoroPhase(data.pomodoroPhase);
@@ -165,6 +167,8 @@ export function TimerProvider({ children }: { children: ReactNode }) {
     if (elapsedSeconds >= limit) {
       // Transition to next phase
       if (pomodoroPhase === "work") {
+        // Pomodoro transitions are driven by elapsed time crossing the phase limit.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         setPomodoroPhase("break");
         setPomodoroCount((c) => c + 1);
       } else {
@@ -222,9 +226,6 @@ export function TimerProvider({ children }: { children: ReactNode }) {
     let totalElapsed = finalElapsed;
     if (mode === "pomodoro") {
       const completedWorkSeconds = pomodoroCount * POMODORO_WORK_SECONDS;
-      const completedBreakSeconds = pomodoroCount > 0
-        ? (pomodoroPhase === "work" ? pomodoroCount : pomodoroCount - 1) * POMODORO_BREAK_SECONDS
-        : 0;
       // Only count work time for logging purposes
       totalElapsed = completedWorkSeconds + (pomodoroPhase === "work" ? finalElapsed : 0);
     }
