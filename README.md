@@ -1,6 +1,16 @@
 # Throughline
 
-Throughline is an API-first learning tracker. It remains a normal authenticated Next.js web app with a UI, while also exposing a scoped Agent API that external agents such as Hermes can use as a persistent learning-state backend.
+Throughline is an API-first learning-state backend for human + agent learning workflows. It remains a normal authenticated Next.js web app with a UI, while also exposing a scoped Agent API that an external orchestrating agent can use as a persistent learning-state backend.
+
+## Product Philosophy
+
+Throughline exists to preserve continuity without creating pressure.
+
+A learning thread can start as casual curiosity, become a small sprint, pause, shrink, resume, or disappear without guilt. The goal is not accountability theater or a giant curriculum for every passing interest. The goal is low-pressure continuity: keeping useful context warm only when that reduces mental load.
+
+Throughline stores durable learning state. The orchestrating agent layer interprets intent, recommends next steps, decides whether an interest is worth persisting, adapts stale or changing threads, and chooses whether to stay silent, mention something in a digest, softly nudge, or send a direct alert.
+
+This separation is deliberate. Throughline should remain replaceable infrastructure for learning state; the agent layer should remain replaceable intelligence for coaching and orchestration.
 
 Throughline owns:
 
@@ -10,7 +20,7 @@ Throughline owns:
 - compact agent context snapshots
 - user-owned API tokens for external agent access
 
-Hermes owns planning and coaching decisions. Throughline does not implement Hermes, cron, notifications, MCP, or planner logic.
+The orchestrating agent layer owns planning, coaching, pressure management, notification decisions, and adaptation. Throughline does not implement a specific agent, cron, notifications, MCP, or planner logic.
 
 ## Stack
 
@@ -60,17 +70,17 @@ npm run dev
 
 Open `http://localhost:3000`.
 
-## API And Hermes
+## Agent API
 
 The Agent API is documented in:
 
 - [docs/API.md](docs/API.md)
-- [docs/HERMES.md](docs/HERMES.md)
+- [docs/HERMES.md](docs/HERMES.md) for the current Hermes integration
 
-Hermes can authenticate with a user-owned bearer token:
+An orchestrating agent can authenticate with a user-owned bearer token:
 
 ```bash
-Authorization: Bearer tl_...
+Authorization: Bearer ***
 ```
 
 Important endpoints:
