@@ -9,6 +9,7 @@ How to deploy Throughline, including the two migrations dated 2026-12-12 that ad
 | `DATABASE_URL` | App and Prisma CLI | Postgres connection string. The app connects through `@prisma/adapter-pg` (`src/lib/prisma.ts`); `prisma migrate` reads it through `prisma.config.ts`. |
 | `AUTH_SECRET` | App | Auth.js secret for signing session tokens. Generate with `openssl rand -base64 32`. |
 | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | App | Google OAuth client for sign-in (the only provider configured in `src/lib/auth.config.ts`). |
+| `DIRECT_DATABASE_URL` | Production build only (optional) | Direct (non-pooled) connection string. `scripts/vercel-migrate.mjs` uses it in place of `DATABASE_URL` when set; set it when `DATABASE_URL` goes through a connection pooler that `prisma migrate` cannot use. |
 | `TEST_DATABASE_URL` | Tests only | Disposable database for the Postgres integration tests. Never set in production. |
 | `MIGRATION_CHECK_DATABASE_URL` | `scripts/verify-migrations.sh` only | Disposable database the script **drops and recreates**. |
 | `BASE_REF` | `scripts/verify-migrations.sh` only | Git ref holding the pre-life schema and migrations (default `origin/master`). |
@@ -53,6 +54,8 @@ npx prisma migrate deploy
 ```
 
 Run it with the production `DATABASE_URL`, before or as part of starting the new build. `npm install` runs `prisma generate` (postinstall), so the client matches the schema.
+
+**On Vercel this step runs automatically.** `npm run build` starts with `scripts/vercel-migrate.mjs`, which applies pending migrations only when `VERCEL_ENV` is `production` (preview and local builds skip it, so a pull request preview never migrates the live database). Before it changes anything it reads `_prisma_migrations` and stops the build when the table is missing (baseline first, see step 2), when a migration is recorded as failed, or when a pending migration is older than the newest applied one. A stopped build leaves the current deployment live. Because migrations only add tables and columns, a migration that succeeds followed by a build that fails is also safe: the previous build keeps working against the migrated database. Steps 1 and 2 still apply before merging a release with migrations.
 
 ### 5. Deploy the application
 
