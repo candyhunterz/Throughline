@@ -18,7 +18,7 @@ Supported auth methods:
 - Existing Auth.js/NextAuth session cookie for the web app.
 - User-owned API token with `Authorization: Bearer <token>` for external agents such as Hermes.
 
-There is no machine OAuth, MCP server, cron, or Hermes implementation in Throughline.
+There is no machine OAuth, cron, or Hermes implementation in Throughline. Agents that connect through connectors can use the MCP endpoint at `/api/mcp`, which wraps the Life API with the same bearer tokens (see [MCP.md](MCP.md)).
 
 Learning API token scopes:
 

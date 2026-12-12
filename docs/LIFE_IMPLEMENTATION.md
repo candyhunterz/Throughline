@@ -170,6 +170,11 @@ download. Each was smoke-checked against the built app over HTTP instead (see re
   agent records defaults to `unknown`, shown as "Not recorded".
 - **Export is life-only.** `GET /api/life/export` streams every life table. Learning data is
   not included in that file.
+- **MCP endpoint** (added at the owner's request, Dec 12): `/api/mcp` exposes 28 tools that
+  call the Life API routes with the agent's own bearer token, so it adds no access of its own.
+  Bearer tokens only: no OAuth sign-in yet, so apps that connect only through OAuth cannot add
+  it; agents that accept a credential (such as Muse) can. Stateless, no deletes, life only.
+  Adds the `@modelcontextprotocol/sdk` dependency. See `docs/MCP.md`.
 - **No integrations shipped.** Ingestion is a generic contract (batch endpoint, dedupe keys,
   examples in `docs/examples`). No calendar, GitHub, health or chat connector is built or
   implied; none of them have credentials here.
@@ -202,13 +207,14 @@ download. Each was smoke-checked against the built app over HTTP instead (see re
 - UI: Overview (`/`), Threads, thread detail, Domains, Outcomes, Timeline, Reviews (weekly,
   monthly, annual), Waiting for you, AI usage (off by default), Settings, Learning
   (`/learning`, previous dashboard). Streaks and streak copy removed.
-- Docs: README, `docs/API.md`, `docs/HERMES.md`, `docs/ARCHITECTURE.md`, `docs/DEPLOYMENT.md`,
+- MCP endpoint `/api/mcp` for agents that use connectors (28 tools over the Life API).
+- Docs: README, `docs/API.md`, `docs/HERMES.md`, `docs/MCP.md`, `docs/ARCHITECTURE.md`, `docs/DEPLOYMENT.md`,
   `docs/TESTING.md`, `docs/examples/*`.
 
 ### Verification results (on this branch)
 | Check | Result |
 | --- | --- |
-| `npx vitest run` with `TEST_DATABASE_URL` | 26 files, 288 tests passed |
+| `npx vitest run` with `TEST_DATABASE_URL` | 28 files, 299 tests passed |
 | `npx vitest run` without a database | DB suites skip, unit suites pass |
 | `npx tsc --noEmit` | clean |
 | `npm run lint` | clean |

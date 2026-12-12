@@ -9,7 +9,7 @@ The split is deliberate:
 
 Throughline is model-agnostic. It does not call any model, does not orchestrate agents, does not schedule anything and does not notify anyone. Several agents may share one person's Throughline; the rules below keep them from stepping on each other or on the person.
 
-Endpoint details are in [API.md](API.md). The data model and state machines are in [ARCHITECTURE.md](ARCHITECTURE.md). Runnable examples are in [examples/](examples/).
+Endpoint details are in [API.md](API.md). Agents that use connectors can reach the same API over MCP: see [MCP.md](MCP.md). The data model and state machines are in [ARCHITECTURE.md](ARCHITECTURE.md). Runnable examples are in [examples/](examples/).
 
 # Life module
 
@@ -426,6 +426,5 @@ Hermes should not implement inside Throughline:
 - planner/coach decision logic
 - cron scheduling
 - notifications
-- MCP tools
 - spaced repetition logic
 - public API key auth beyond Throughline's user-owned bearer tokens

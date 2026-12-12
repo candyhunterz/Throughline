@@ -21,7 +21,7 @@ Throughline owns:
 - privacy: visibility levels, human-only actions, export and deletion
 - visualisation: the web app, plus compact context snapshots and summaries for agents
 
-External agents own reasoning, planning, coaching, notification decisions and adaptation. Throughline is model-agnostic: it does not run a model, schedule jobs, send notifications, implement MCP or orchestrate agents. Any agent that can make HTTPS requests can use it, and several agents can share one person's record. No third-party integrations ship with Throughline; agents bring their own data and report it through the API.
+External agents own reasoning, planning, coaching, notification decisions and adaptation. Throughline is model-agnostic: it does not run a model, schedule jobs, send notifications or orchestrate agents. Any agent that can make HTTPS requests can use it, or connect over MCP at `/api/mcp` with the same tokens ([docs/MCP.md](docs/MCP.md)), and several agents can share one person's record. No third-party integrations ship with Throughline; agents bring their own data and report it through the API.
 
 ## Features
 
@@ -130,6 +130,7 @@ Life creates accept an `Idempotency-Key` header (or `idempotencyKey` in the body
 
 - [docs/API.md](docs/API.md): the full API reference, learning and life
 - [docs/HERMES.md](docs/HERMES.md): guide for agents (Hermes and others) that write to Throughline
+- [docs/MCP.md](docs/MCP.md): connecting agents such as Muse through the MCP endpoint
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): ownership, data model, lifecycles, provenance and privacy
 - [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): environment, migrations, verification and rollback
 - [docs/TESTING.md](docs/TESTING.md): unit tests, Postgres integration tests and migration verification
