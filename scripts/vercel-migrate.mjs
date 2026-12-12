@@ -27,6 +27,13 @@ const stop = (message) => {
   process.exit(1);
 };
 
+// On Vercel but unable to tell which environment: stop rather than skip, so a
+// production build can never go live without its migrations.
+const onVercel = Boolean(process.env.VERCEL) || process.cwd().startsWith("/vercel/");
+if (onVercel && !process.env.VERCEL_ENV) {
+  stop("running on Vercel but VERCEL_ENV is not set; enable system environment variables for the project.");
+}
+
 if (process.env.VERCEL_ENV !== "production") {
   log(`Skipped (VERCEL_ENV=${process.env.VERCEL_ENV ?? "unset"}); only production builds migrate.`);
   process.exit(0);
