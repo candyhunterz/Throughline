@@ -106,6 +106,31 @@ BASE_REF=master \
 
 It needs `psql`, permission to drop and create databases, and a git ref (`BASE_REF`, default `origin/master`) holding the pre-life schema. **It drops and recreates the database in `MIGRATION_CHECK_DATABASE_URL`**: use a throwaway local database only.
 
+## Browser end-to-end tests
+
+Playwright drives the real app in Chromium through fifteen life workflows (`e2e/life.spec.ts`), from creating a domain to exporting and deleting all life data, plus a screenshot tour (`e2e/screenshots.spec.ts`). A `mobile` project (Pixel 7) reruns the tests tagged `@smoke`.
+
+Prerequisites, on your own machine:
+
+- A browser for Playwright: `npx playwright install chromium`.
+- A disposable Postgres database in `E2E_DATABASE_URL` (in the shell or `.env`). The suite runs `prisma migrate deploy` against it, creates and deletes data in it, and refuses to start when it is unset or names the same database as `DATABASE_URL`.
+
+```bash
+createdb throughline_e2e
+export E2E_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/throughline_e2e
+
+npm run test:e2e                 # every project: workflows, mobile smoke, screenshots
+npx playwright test --project=chromium   # the workflows on desktop only
+npm run test:e2e:screenshots     # only the screenshot tour
+npx playwright test --list       # list the tests; needs no browser or database
+```
+
+Without `E2E_BASE_URL` the suite runs `npm run build` and starts the app with `next start` on port 3100, pointed at `E2E_DATABASE_URL` (it never reuses a server that is already running). To test a server you started yourself, set `E2E_BASE_URL`; that server must use `E2E_DATABASE_URL` and the same `AUTH_SECRET` as the test run.
+
+The tests never use real accounts or Google sign-in. Each test creates its own fictional user (Ada Example, `e2e-ada+…@throughline.e2e.test`, America/Los_Angeles) and signs in by minting an Auth.js session cookie with `AUTH_SECRET` (a fixed test value when `AUTH_SECRET` is unset). Agent calls use tokens created in Settings, as a person would. Users are deleted after each test, and cleanup only ever touches emails ending in `@throughline.e2e.test`. All seeded data is invented.
+
+Screenshots of Overview, Threads, a thread, Outcomes, Timeline, Reviews (weekly and annual), Waiting for you, AI usage and Settings, in light and dark, plus Overview and a thread at mobile width, are saved to `e2e/screenshots/` (kept in git for design review). The HTML report goes to `playwright-report/` and per-test results, traces and screenshots to `test-results/`; both are git-ignored.
+
 ## Before Shipping
 
 ```bash

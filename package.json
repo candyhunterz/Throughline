@@ -9,6 +9,8 @@
     "lint": "eslint",
     "test": "vitest run",
     "test:integration": "vitest run src/lib/learning/agent-api.integration.test.ts",
+    "test:e2e": "playwright test",
+    "test:e2e:screenshots": "playwright test e2e/screenshots.spec.ts",
     "postinstall": "prisma generate"
   },
   "dependencies": {
@@ -42,6 +44,7 @@
     "zod": "^4.3.6"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/pg": "^8.16.0",
