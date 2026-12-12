@@ -303,6 +303,7 @@ CREATE TABLE "LifeReflection" (
     "important" BOOLEAN NOT NULL DEFAULT false,
     "visibility" TEXT NOT NULL DEFAULT 'standard',
     "supersedesId" TEXT,
+    "reviewedAt" TIMESTAMP(3),
     "version" INTEGER NOT NULL DEFAULT 1,
     "sourceType" TEXT NOT NULL DEFAULT 'user',
     "sourceLabel" TEXT,

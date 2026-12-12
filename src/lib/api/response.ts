@@ -43,7 +43,10 @@ export function handleApiError(error: unknown) {
     return apiError(error.status, error.code, error.message, error.details);
   }
 
-  console.error(error);
+  // Never log request payloads or record contents: personal data must not reach logs.
+  const name = error instanceof Error ? error.name : typeof error;
+  const code = typeof error === "object" && error !== null && "code" in error ? String(error.code) : undefined;
+  console.error(`[api] unexpected error: ${name}${code ? ` (${code})` : ""}`);
   return serverError();
 }
 

@@ -4,6 +4,7 @@ export type ApiErrorCode =
   | "FORBIDDEN"
   | "NOT_FOUND"
   | "CONFLICT"
+  | "PAYLOAD_TOO_LARGE"
   | "SERVER_ERROR";
 
 export class ApiError extends Error {
@@ -36,4 +37,8 @@ export function notFound(message = "Not found") {
 
 export function conflict(message = "Conflict", details?: unknown) {
   return new ApiError("CONFLICT", message, 409, details);
+}
+
+export function payloadTooLarge(maxBytes: number) {
+  return new ApiError("PAYLOAD_TOO_LARGE", `Request body exceeds ${maxBytes} bytes`, 413);
 }

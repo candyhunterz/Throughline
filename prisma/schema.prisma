@@ -649,6 +649,8 @@ model LifeReflection {
   important     Boolean         @default(false)
   visibility    String          @default("standard")
   supersedesId  String?
+  /// When the person looked at an agent's interpretation and kept it (still an interpretation).
+  reviewedAt    DateTime?
   version       Int             @default(1)
   sourceType    String          @default("user")
   sourceLabel   String?
