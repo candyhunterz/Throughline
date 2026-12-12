@@ -1,26 +1,47 @@
 # Throughline
 
-Throughline is an API-first learning-state backend for human + agent learning workflows. It remains a normal authenticated Next.js web app with a UI, while also exposing a scoped Agent API that an external orchestrating agent can use as a persistent learning-state backend.
+**A life remembered, not a life scored.**
+
+Throughline is a personal life continuity platform. It keeps a durable, private record of what a person carries through life (threads), what came of it (outcomes), what happened (life events), what they did (activities) and what they think about it (reflections and reviews). It is a normal authenticated Next.js web app with a UI, and it exposes the same record through a scoped Agent API so the assistants a person trusts can read context and report what they saw.
+
+Learning is a first-class module inside Throughline: curriculums, phases, topics, notes, time logs, weekly summaries and the original learning Agent API all keep working unchanged.
 
 ## Product Philosophy
 
 Throughline exists to preserve continuity without creating pressure.
 
-A learning thread can start as casual curiosity, become a small sprint, pause, shrink, resume, or disappear without guilt. The goal is not accountability theater or a giant curriculum for every passing interest. The goal is low-pressure continuity: keeping useful context warm only when that reduces mental load.
-
-Throughline stores durable learning state. The orchestrating agent layer interprets intent, recommends next steps, decides whether an interest is worth persisting, adapts stale or changing threads, and chooses whether to stay silent, mention something in a digest, softly nudge, or send a direct alert.
-
-This separation is deliberate. Throughline should remain replaceable infrastructure for learning state; the agent layer should remain replaceable intelligence for coaching and orchestration.
+A thread can start as casual curiosity, become a small sprint, pause, shrink, resume, rest for a year or end without guilt. The life record has no streaks, scores or leaderboards. Quiet periods are normal and are reported as quiet, not as failure. The goal is to remember, so a person (and the agents they authorise) can pick things up again with the context intact.
 
 Throughline owns:
 
-- users and authentication
-- curriculums, phases, topics, notes, and time logs
-- progress and weekly summaries
-- compact agent context snapshots
-- user-owned API tokens for external agent access
+- users, authentication and user-owned API tokens with scopes
+- state: life domains, threads, goals, outcomes, evidence, activities, life events, reflections, reviews and settings
+- the learning module: curriculums, phases, topics, notes, time logs, progress and weekly summaries
+- provenance: who recorded each fact (the person or which agent token), whether the person has confirmed it, and an audit trail of which fields changed
+- privacy: visibility levels, human-only actions, export and deletion
+- visualisation: the web app, plus compact context snapshots and summaries for agents
 
-The orchestrating agent layer owns planning, coaching, pressure management, notification decisions, and adaptation. Throughline does not implement a specific agent, cron, notifications, MCP, or planner logic.
+External agents own reasoning, planning, coaching, notification decisions and adaptation. Throughline is model-agnostic: it does not run a model, schedule jobs, send notifications, implement MCP or orchestrate agents. Any agent that can make HTTPS requests can use it, and several agents can share one person's record. No third-party integrations ship with Throughline; agents bring their own data and report it through the API.
+
+## Features
+
+Life module:
+
+- **Threads and domains**: anything carried through life, grouped into domains the person controls. Threads have a status (exploring, active, ongoing, paused, completed, archived), a current focus, notes, links and goals with progress.
+- **Outcomes with evidence**: what came of the work, with contribution (human, collaborative, AI-assisted, AI), effort estimates, projected vs actual impact, and evidence links. Agent reports arrive as `reported`; only the person can confirm or verify them.
+- **Activities and AI usage**: what was done and how much AI was involved, plus an optional AI usage view with classification and a 70/20/10 allocation comparison.
+- **Life events, reflections and reviews**: things that happened, the person's own words, agent interpretations kept separate from them, and saved weekly, monthly and annual reviews.
+- **Provenance and confirmation**: records agents create start as unconfirmed claims, and the person resolves them in a review queue. Agents propose changes to records the person owns instead of overwriting them.
+- **Privacy**: three visibility levels. `standard`; `sensitive`, shown only to tokens with `life:sensitive`; and `private`, never returned to tokens. Life-data export and full deletion are human-only.
+- **Agent-friendly API**: context snapshots with `snapshotAt`/`since` polling, weekly, monthly and annual summaries in the person's time zone, a timeline, idempotency keys, deduplication keys, optimistic concurrency, batches of up to 100 records and a consistent error envelope.
+
+Learning module:
+
+- curriculums with phases, topics, notes, resources and time logs
+- progress, schedule and weekly summaries
+- agent context and nested curriculum import with idempotency
+
+The web app's life pages (threads, outcomes, timeline, reviews, review queue, AI usage and life settings) are being built alongside the API. The learning dashboard is at `/learning`.
 
 ## Stack
 
@@ -72,18 +93,29 @@ Open `http://localhost:3000`.
 
 ## Agent API
 
-The Agent API is documented in:
-
-- [docs/API.md](docs/API.md)
-- [docs/HERMES.md](docs/HERMES.md) for the current Hermes integration
-
-An orchestrating agent can authenticate with a user-owned bearer token:
+An agent authenticates with a bearer token that the person creates for it, with only the scopes it needs:
 
 ```bash
-Authorization: Bearer ***
+Authorization: Bearer tl_...
 ```
 
-Important endpoints:
+| Scope | Allows |
+| --- | --- |
+| `learning:read` / `learning:write` | the learning API (write implies read) |
+| `life:read` / `life:write` | the life API (write implies read) |
+| `life:sensitive` | also see `sensitive` life records |
+| `life:reviews` | save and edit reviews |
+
+Important life endpoints:
+
+- `GET /api/life/context`
+- `GET /api/life/summaries/{weekly|monthly|annual}`
+- `GET /api/life/timeline`
+- `POST /api/life/outcomes`, `/api/life/activities`, `/api/life/events`, `/api/life/reflections`, `/api/life/threads`
+- `POST /api/life/batch`
+- `PATCH /api/life/threads/:id` (with `propose: true` to suggest a change rather than make it)
+
+Important learning endpoints:
 
 - `GET /api/agent/context`
 - `POST /api/agent/curriculums/import`
@@ -92,7 +124,16 @@ Important endpoints:
 - `POST /api/topics/:topicId/complete`
 - `POST /api/phases/:phaseId/notes`
 
-Nested curriculum imports support `idempotencyKey` so Hermes can safely retry without creating duplicate curriculums.
+Life creates accept an `Idempotency-Key` header (or `idempotencyKey` in the body), and nested curriculum imports accept `idempotencyKey`, so agents can retry safely without creating duplicates.
+
+## Documentation
+
+- [docs/API.md](docs/API.md): the full API reference, learning and life
+- [docs/HERMES.md](docs/HERMES.md): guide for agents (Hermes and others) that write to Throughline
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): ownership, data model, lifecycles, provenance and privacy
+- [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): environment, migrations, verification and rollback
+- [docs/TESTING.md](docs/TESTING.md): unit tests, Postgres integration tests and migration verification
+- [docs/examples/](docs/examples/README.md): curl and TypeScript examples with fictional data
 
 ## Tests
 
@@ -102,14 +143,14 @@ Run unit tests:
 npm test
 ```
 
-Run real Postgres integration tests:
+Run real Postgres integration tests against a disposable database:
 
 ```bash
 $env:TEST_DATABASE_URL="postgresql://postgres:postgres@localhost:5432/throughline_test"
 npm run test:integration
 ```
 
-Integration setup is documented in [docs/TESTING.md](docs/TESTING.md).
+`npm run test:integration` runs the learning integration suite. [docs/TESTING.md](docs/TESTING.md) shows how to run the life integration suites and the migration verification script.
 
 ## Checks
 
@@ -124,18 +165,19 @@ npm run build
 
 ## Deployment
 
-For deployed environments, apply migrations before or during deployment:
+Back up the database, then apply migrations before or during deployment:
 
 ```bash
 npx prisma migrate deploy
 ```
 
-Required environment variables are the same as local setup. If running integration tests in CI, provide a disposable `TEST_DATABASE_URL`.
+The life continuity release adds two migrations. Read [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) before deploying to a database with real data, and rehearse with `scripts/verify-migrations.sh`. Required environment variables are the same as local setup. If running integration tests in CI, provide a disposable `TEST_DATABASE_URL`.
 
 ## Project Notes
 
-- API route handlers live under `src/app/api`.
-- API helpers live under `src/lib/api`.
+- API route handlers live under `src/app/api` (life routes under `src/app/api/life`).
+- API helpers (auth, scopes, validation, errors) live under `src/lib/api`.
+- Life business logic lives under `src/lib/life`.
 - Learning business logic lives under `src/lib/learning`.
 - Prisma schema lives in `prisma/schema.prisma`.
-- Existing web UI and server actions remain intact.
+- Server actions call the same life services as the API, so the web UI and the API follow the same rules.
