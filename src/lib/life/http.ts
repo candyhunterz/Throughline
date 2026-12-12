@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireUser, type ApiUser } from "@/lib/api/auth";
-import { validationError } from "@/lib/api/errors";
+import { forbidden, validationError } from "@/lib/api/errors";
 import { handleApiError, ok } from "@/lib/api/response";
 import type { ApiTokenScope } from "@/lib/api/scopes";
 import { parseCuid } from "@/lib/api/validation";
@@ -25,6 +25,7 @@ export function lifeRoute(scope: ApiTokenScope, handler: (context: LifeHandlerCo
   return async (request: Request, context: RouteContext) => {
     try {
       const apiUser = await requireUser(request, scope);
+      if (apiUser.authType === "session") assertSameOrigin(request);
       const params = (await context?.params) ?? {};
       const result = await handler({
         request,
@@ -39,6 +40,27 @@ export function lifeRoute(scope: ApiTokenScope, handler: (context: LifeHandlerCo
       return handleApiError(error);
     }
   };
+}
+
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+/**
+ * Browser sessions authenticate with a cookie, so a write must come from this site.
+ * Bearer-token requests are not affected.
+ */
+export function assertSameOrigin(request: Request) {
+  if (SAFE_METHODS.has(request.method.toUpperCase())) return;
+  if (request.headers.get("sec-fetch-site") === "cross-site") throw forbidden("Cross-site request refused");
+  const origin = request.headers.get("origin");
+  if (!origin) return;
+  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
+  let originHost: string | null = null;
+  try {
+    originHost = new URL(origin).host;
+  } catch {
+    originHost = null;
+  }
+  if (!host || originHost !== host) throw forbidden("Cross-site request refused");
 }
 
 export function idParam(params: LifeHandlerContext["params"], name = "id") {
