@@ -40,7 +40,7 @@ describe("API auth helper", () => {
       name: "N",
       email: "n@example.com",
       authType: "session",
-      scopes: ["learning:read", "learning:write"],
+      scopes: ["learning:read", "learning:write", "life:read", "life:write", "life:sensitive", "life:reviews"],
     });
   });
 
@@ -48,6 +48,7 @@ describe("API auth helper", () => {
     const rawToken = "tl_valid";
     prismaMock.apiToken.findFirst.mockResolvedValue({
       id: "token-1",
+      label: "Hermes",
       scopes: ["learning:read"],
       user: { id: "user-1", name: null, email: "n@example.com" },
     });
@@ -59,6 +60,8 @@ describe("API auth helper", () => {
       email: "n@example.com",
       authType: "token",
       scopes: ["learning:read"],
+      tokenId: "token-1",
+      tokenLabel: "Hermes",
     });
 
     expect(prismaMock.apiToken.findFirst).toHaveBeenCalledWith({

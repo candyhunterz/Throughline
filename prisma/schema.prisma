@@ -25,6 +25,19 @@ model User {
   apiTokens           ApiToken[]
   agentRequests       AgentRequest[]
   weeklyDaysGoal Int       @default(0)
+  timeZone      String    @default("UTC")
+  lifeSettings     LifeSettings?
+  lifeDomains      LifeDomain[]
+  lifeThreads      LifeThread[]
+  lifeGoals        LifeGoal[]
+  lifeOutcomes     LifeOutcome[]
+  lifeEvidence     LifeEvidence[]
+  lifeActivities   LifeActivity[]
+  lifeEvents       LifeEvent[]
+  lifeReflections  LifeReflection[]
+  lifeReviews      LifeReview[]
+  lifeProposals    LifeChangeProposal[]
+  lifeChanges      LifeChange[]
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 }
@@ -53,6 +66,7 @@ model AgentRequest {
   requestHash    String
   resourceType   String
   resourceId     Int?
+  resourceKey    String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
   user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -117,6 +131,7 @@ model Curriculum {
   shareToken     String?       @unique
   timeLogs       TimeLog[]
   achievements   Achievement[]
+  lifeThreads    LifeThread[]
 
   @@index([userId])
 }
@@ -265,4 +280,461 @@ model Kudos {
   @@unique([fromUserId, activityId])
   @@index([toUserId])
   @@index([activityId])
+}
+
+// ---------------------------------------------------------------------------
+// Life continuity
+//
+// Conventions (see docs/ARCHITECTURE.md):
+// - Every life row carries userId and is only ever queried with it.
+// - visibility: "standard" (agents with life:read) | "sensitive" (needs life:sensitive)
+//   | "private" (never returned to API tokens).
+// - Provenance: sourceType "user" | "agent" | "integration", sourceLabel (e.g. "Hermes"),
+//   sourceTokenId (the API token that wrote it, nullable), externalId (caller's own id).
+// - version: optimistic concurrency counter, incremented on every update.
+// - Deletion is a hard delete of the row, its joins and its LifeChange audit rows.
+//   Archival is a status/archivedAt change and keeps the row.
+// ---------------------------------------------------------------------------
+
+model LifeSettings {
+  id                       String   @id @default(cuid())
+  userId                   String   @unique
+  aiUsageEnabled           Boolean  @default(false)
+  /// Off by default with no values: the person turns it on and chooses all three numbers.
+  allocationEnabled        Boolean  @default(false)
+  allocationProduction     Int?
+  allocationOptimization   Int?
+  allocationExploration    Int?
+  reviewsEnabled           Boolean  @default(true)
+  inactiveThreadDays       Int      @default(45)
+  agentsMayDirectlyUpdate  Boolean  @default(false)
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+  user                     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model LifeDomain {
+  id          String              @id @default(cuid())
+  userId      String
+  name        String
+  description String?
+  color       String              @default("#14b8a6")
+  icon        String?
+  sortOrder   Int                 @default(0)
+  archivedAt  DateTime?
+  version     Int                 @default(1)
+  /// "proposed" when an agent added it and the person has not confirmed it yet.
+  confirmation String             @default("confirmed")
+  sourceType  String              @default("user")
+  sourceLabel String?
+  sourceTokenId String?
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+  user        User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  threads     LifeThreadDomain[]
+  outcomes    LifeOutcomeDomain[]
+  events      LifeEventDomain[]
+  reflections LifeReflection[]
+
+  @@index([userId, sortOrder])
+}
+
+model LifeThread {
+  id               String               @id @default(cuid())
+  userId           String
+  title            String
+  description      String?
+  type             String               @default("open_ended")
+  status           String               @default("active")
+  motivation       String?
+  significance     String?
+  desiredOutcomes  String?
+  currentFocus     String?
+  targetDate       DateTime?
+  notes            String?
+  links            Json                 @default("[]")
+  visibility       String               @default("standard")
+  priority         Boolean              @default(false)
+  confirmation     String               @default("confirmed")
+  curriculumId     Int?
+  version          Int                  @default(1)
+  sourceType       String               @default("user")
+  sourceLabel      String?
+  sourceTokenId    String?
+  externalId       String?
+  statusChangedAt  DateTime             @default(now())
+  lastMeaningfulAt DateTime?
+  archivedAt       DateTime?
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+  user             User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  curriculum       Curriculum?          @relation(fields: [curriculumId], references: [id], onDelete: SetNull)
+  domains          LifeThreadDomain[]
+  goals            LifeGoal[]
+  outcomes         LifeOutcomeThread[]
+  activities       LifeActivityThread[]
+  events           LifeEventThread[]
+  reflections      LifeReflection[]
+
+  @@unique([userId, externalId])
+  @@index([userId, status])
+  @@index([userId, lastMeaningfulAt])
+  @@index([curriculumId])
+}
+
+model LifeThreadDomain {
+  threadId String
+  domainId String
+  thread   LifeThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  domain   LifeDomain @relation(fields: [domainId], references: [id], onDelete: Cascade)
+
+  @@id([threadId, domainId])
+  @@index([domainId])
+}
+
+// kind: "goal" (a desired result) | "milestone" (a meaningful intermediate achievement)
+// status: open | achieved | revised | paused | let_go   (never "failed")
+model LifeGoal {
+  id                 String            @id @default(cuid())
+  userId             String
+  threadId           String
+  kind               String            @default("goal")
+  title              String
+  successDescription String?
+  targetValue        Float?
+  currentValue       Float?
+  unit               String?
+  baselineValue      Float?
+  targetDate         DateTime?
+  status             String            @default("open")
+  statusNote         String?
+  achievedAt         DateTime?
+  sortOrder          Int               @default(0)
+  version            Int               @default(1)
+  /// "proposed" when an agent added it and the person has not confirmed it yet.
+  confirmation       String            @default("confirmed")
+  sourceType         String            @default("user")
+  sourceLabel        String?
+  sourceTokenId      String?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+  user               User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  thread             LifeThread        @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  observations       LifeGoalObservation[]
+  evidence           LifeEvidence[]
+
+  @@index([userId, status])
+  @@index([threadId])
+}
+
+model LifeGoalObservation {
+  id          String   @id @default(cuid())
+  goalId      String
+  value       Float?
+  note        String?
+  isEstimate  Boolean  @default(false)
+  observedAt  DateTime @default(now())
+  sourceType  String   @default("user")
+  sourceLabel String?
+  createdAt   DateTime @default(now())
+  goal        LifeGoal @relation(fields: [goalId], references: [id], onDelete: Cascade)
+
+  @@index([goalId, observedAt])
+}
+
+// status: planned | reported | confirmed | verified | dismissed
+// - planned: an intended outcome that has not happened
+// - reported: a claim (often from an agent) not yet confirmed by the human
+// - confirmed: the human says it happened
+// - verified: the human confirmed it and it has supporting evidence
+model LifeOutcome {
+  id               String              @id @default(cuid())
+  userId           String
+  title            String
+  description      String?
+  category         String              @default("personal_milestone")
+  occurredAt       DateTime
+  occurredEndAt    DateTime?
+  datePrecision    String              @default("day")
+  significance     String?
+  reflection       String?
+  status           String              @default("confirmed")
+  contribution     String              @default("human")
+  impactValue      Float?
+  impactUnit       String?
+  impactKind       String?
+  impactIsEstimate Boolean             @default(false)
+  impactIsProjected Boolean            @default(false)
+  visibility       String              @default("standard")
+  version          Int                 @default(1)
+  sourceType       String              @default("user")
+  sourceLabel      String?
+  sourceTokenId    String?
+  externalId       String?
+  dedupeKey        String?
+  corroborations   Int                 @default(0)
+  confirmedAt      DateTime?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+  user             User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  threads          LifeOutcomeThread[]
+  domains          LifeOutcomeDomain[]
+  evidence         LifeEvidence[]
+  activities       LifeActivityOutcome[]
+
+  @@unique([userId, dedupeKey])
+  @@index([userId, occurredAt])
+  @@index([userId, status])
+}
+
+model LifeOutcomeThread {
+  outcomeId String
+  threadId  String
+  outcome   LifeOutcome @relation(fields: [outcomeId], references: [id], onDelete: Cascade)
+  thread    LifeThread  @relation(fields: [threadId], references: [id], onDelete: Cascade)
+
+  @@id([outcomeId, threadId])
+  @@index([threadId])
+}
+
+model LifeOutcomeDomain {
+  outcomeId String
+  domainId  String
+  outcome   LifeOutcome @relation(fields: [outcomeId], references: [id], onDelete: Cascade)
+  domain    LifeDomain  @relation(fields: [domainId], references: [id], onDelete: Cascade)
+
+  @@id([outcomeId, domainId])
+  @@index([domainId])
+}
+
+// kind: github_commit | github_release | document | photo | url | benchmark | user_confirmation | other
+model LifeEvidence {
+  id          String       @id @default(cuid())
+  userId      String
+  outcomeId   String?
+  goalId      String?
+  kind        String       @default("url")
+  title       String?
+  url         String?
+  description String?
+  capturedAt  DateTime     @default(now())
+  sourceType  String       @default("user")
+  sourceLabel String?
+  sourceTokenId String?
+  createdAt   DateTime     @default(now())
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  outcome     LifeOutcome? @relation(fields: [outcomeId], references: [id], onDelete: Cascade)
+  goal        LifeGoal?    @relation(fields: [goalId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([outcomeId])
+  @@index([goalId])
+}
+
+// classification: production | optimization | exploration | enjoyment | unclassified
+// Effort fields are deliberately separate and nullable: unknown stays null.
+model LifeActivity {
+  id                   String                @id @default(cuid())
+  userId               String
+  summary              String
+  details              String?
+  occurredAt           DateTime
+  humanMinutes         Int?
+  humanMinutesEstimate Boolean               @default(false)
+  aiRuntimeMinutes     Int?
+  agentCount           Int?
+  tokenCount           Int?
+  humanInvolvement     String                @default("unknown")
+  aiInvolvement        String                @default("none")
+  classification       String                @default("unclassified")
+  reflection           String?
+  evidenceUrl          String?
+  visibility           String                @default("standard")
+  version              Int                   @default(1)
+  sourceType           String                @default("user")
+  sourceLabel          String?
+  sourceTokenId        String?
+  externalId           String?
+  dedupeKey            String?
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+  user                 User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  threads              LifeActivityThread[]
+  outcomes             LifeActivityOutcome[]
+
+  @@unique([userId, dedupeKey])
+  @@index([userId, occurredAt])
+}
+
+model LifeActivityThread {
+  activityId String
+  threadId   String
+  activity   LifeActivity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  thread     LifeThread   @relation(fields: [threadId], references: [id], onDelete: Cascade)
+
+  @@id([activityId, threadId])
+  @@index([threadId])
+}
+
+model LifeActivityOutcome {
+  activityId String
+  outcomeId  String
+  activity   LifeActivity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  outcome    LifeOutcome  @relation(fields: [outcomeId], references: [id], onDelete: Cascade)
+
+  @@id([activityId, outcomeId])
+  @@index([outcomeId])
+}
+
+// timeframe: "historical" (it happened) | "planned" (a future aspiration)
+// datePrecision: day | month | year | approximate
+model LifeEvent {
+  id            String            @id @default(cuid())
+  userId        String
+  title         String
+  description   String?
+  eventType     String            @default("memory")
+  timeframe     String            @default("historical")
+  startDate     DateTime
+  endDate       DateTime?
+  datePrecision String            @default("day")
+  location      String?
+  people        String[]          @default([])
+  mediaLinks    Json              @default("[]")
+  reflection    String?
+  visibility    String            @default("standard")
+  confirmation  String            @default("confirmed")
+  version       Int               @default(1)
+  sourceType    String            @default("user")
+  sourceLabel   String?
+  sourceTokenId String?
+  externalId    String?
+  dedupeKey     String?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  user          User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  threads       LifeEventThread[]
+  domains       LifeEventDomain[]
+
+  @@unique([userId, dedupeKey])
+  @@index([userId, startDate])
+}
+
+model LifeEventThread {
+  eventId  String
+  threadId String
+  event    LifeEvent  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  thread   LifeThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+
+  @@id([eventId, threadId])
+  @@index([threadId])
+}
+
+model LifeEventDomain {
+  eventId  String
+  domainId String
+  event    LifeEvent  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  domain   LifeDomain @relation(fields: [domainId], references: [id], onDelete: Cascade)
+
+  @@id([eventId, domainId])
+  @@index([domainId])
+}
+
+// authorType: "user" (a direct statement) | "agent" (an interpretation)
+// status: active | dismissed | superseded
+model LifeReflection {
+  id            String          @id @default(cuid())
+  userId        String
+  body          String
+  kind          String          @default("observation")
+  authorType    String          @default("user")
+  status        String          @default("active")
+  threadId      String?
+  domainId      String?
+  periodStart   DateTime?
+  periodEnd     DateTime?
+  important     Boolean         @default(false)
+  visibility    String          @default("standard")
+  supersedesId  String?
+  /// When the person looked at an agent's interpretation and kept it (still an interpretation).
+  reviewedAt    DateTime?
+  version       Int             @default(1)
+  sourceType    String          @default("user")
+  sourceLabel   String?
+  sourceTokenId String?
+  externalId    String?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  thread        LifeThread?     @relation(fields: [threadId], references: [id], onDelete: SetNull)
+  domain        LifeDomain?     @relation(fields: [domainId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, externalId])
+  @@index([userId, createdAt])
+  @@index([threadId])
+}
+
+// period: weekly | monthly | annual
+model LifeReview {
+  id            String   @id @default(cuid())
+  userId        String
+  period        String
+  periodStart   DateTime
+  periodEnd     DateTime
+  title         String?
+  body          String
+  answers       Json     @default("{}")
+  authorType    String   @default("user")
+  visibility    String   @default("standard")
+  version       Int      @default(1)
+  sourceType    String   @default("user")
+  sourceLabel   String?
+  sourceTokenId String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, period, periodStart])
+}
+
+// A change an agent proposed to an existing record, waiting on the human.
+// status: pending | accepted | rejected | stale
+model LifeChangeProposal {
+  id            String    @id @default(cuid())
+  userId        String
+  entityType    String
+  entityId      String
+  patch         Json
+  reason        String?
+  baseVersion   Int?
+  status        String    @default("pending")
+  sourceLabel   String?
+  sourceTokenId String?
+  resolvedAt    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+  @@index([entityType, entityId])
+}
+
+// Audit trail. Stores which fields changed and who changed them, never field values.
+// Rows are deleted with the record they describe.
+model LifeChange {
+  id          String   @id @default(cuid())
+  userId      String
+  entityType  String
+  entityId    String
+  action      String
+  fields      String[] @default([])
+  summary     String?
+  actorType   String
+  actorLabel  String?
+  tokenId     String?
+  createdAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([entityType, entityId])
 }

@@ -19,9 +19,9 @@ export default function Error({
       </p>
       <div className="flex gap-3">
         <Button variant="outline" asChild>
-          <Link href="/">
+          <Link href="/learning">
             <ArrowLeft className="mr-2 h-4 w-4" />
-            Dashboard
+            Learning
           </Link>
         </Button>
         <Button onClick={reset}>Try again</Button>

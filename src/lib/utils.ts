@@ -1,6 +1,6 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
-import { differenceInWeeks, differenceInCalendarDays, startOfDay } from "date-fns";
+import { differenceInWeeks } from "date-fns";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -26,28 +26,4 @@ export function getCurriculumColorStyles(color: string, isDark: boolean) {
     border: isDark ? `${color}40` : `${color}30`,
     text: isDark ? color : `${color}dd`,
   };
-}
-
-export function calculateStreak(dates: Date[]): number {
-  if (dates.length === 0) return 0;
-
-  const uniqueDays = [...new Set(dates.map((d) => startOfDay(d).getTime()))]
-    .sort((a, b) => b - a);
-
-  const today = startOfDay(new Date()).getTime();
-  const yesterday = today - 86400000;
-
-  if (uniqueDays[0] !== today && uniqueDays[0] !== yesterday) return 0;
-
-  let streak = 1;
-  for (let i = 1; i < uniqueDays.length; i++) {
-    const diff = differenceInCalendarDays(new Date(uniqueDays[i - 1]), new Date(uniqueDays[i]));
-    if (diff === 1) {
-      streak++;
-    } else {
-      break;
-    }
-  }
-
-  return streak;
 }

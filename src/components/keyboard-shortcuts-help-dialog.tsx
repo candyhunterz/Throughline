@@ -24,7 +24,7 @@ const shortcuts: { section: string; items: ShortcutEntry[] }[] = [
     items: [
       { keys: ["?"], description: "Open keyboard shortcuts help" },
       { keys: ["/", "Ctrl+K", "Cmd+K"], description: "Open search" },
-      { keys: ["N"], description: "Open quick log" },
+      { keys: ["N"], description: "Open quick log (on Learning)" },
     ],
   },
 ]

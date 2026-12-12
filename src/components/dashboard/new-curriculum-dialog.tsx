@@ -25,6 +25,17 @@ const PRESET_COLORS = [
   "#f59e0b", "#10b981", "#ef4444", "#6366f1",
 ];
 
+const COLOR_NAMES: Record<string, string> = {
+  "#14b8a6": "Teal",
+  "#3b82f6": "Blue",
+  "#8b5cf6": "Violet",
+  "#ec4899": "Pink",
+  "#f59e0b": "Amber",
+  "#10b981": "Green",
+  "#ef4444": "Red",
+  "#6366f1": "Indigo",
+};
+
 export function NewCurriculumDialog() {
   const [open, setOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
@@ -109,8 +120,8 @@ export function NewCurriculumDialog() {
                 <Input id="icon" name="icon" placeholder="&#127919;" maxLength={4} />
               </div>
               <div className="space-y-2">
-                <Label>Color</Label>
-                <div className="flex flex-wrap gap-2">
+                <Label id="new-curriculum-color-label">Color</Label>
+                <div className="flex flex-wrap gap-2" role="group" aria-labelledby="new-curriculum-color-label">
                   {PRESET_COLORS.map((color) => (
                     <button
                       key={color}
@@ -119,6 +130,8 @@ export function NewCurriculumDialog() {
                         selectedColor === color ? "border-foreground scale-110" : "border-transparent"
                       }`}
                       style={{ backgroundColor: color }}
+                      aria-label={COLOR_NAMES[color] ?? color}
+                      aria-pressed={selectedColor === color}
                       onClick={() => setSelectedColor(color)}
                     />
                   ))}

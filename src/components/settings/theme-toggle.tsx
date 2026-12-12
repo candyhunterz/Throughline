@@ -21,11 +21,13 @@ export function ThemeToggle() {
               <Sun className="h-5 w-5 text-muted-foreground" />
             )}
             <div>
-              <Label className="text-sm font-medium">Dark mode</Label>
-              <p className="text-xs text-muted-foreground">Toggle between light and dark themes</p>
+              <Label htmlFor="theme-dark-mode" className="text-sm font-medium">Dark mode</Label>
+              <p id="theme-dark-mode-hint" className="text-xs text-muted-foreground">Toggle between light and dark themes</p>
             </div>
           </div>
           <Switch
+            id="theme-dark-mode"
+            aria-describedby="theme-dark-mode-hint"
             checked={theme === "dark"}
             onCheckedChange={(checked) => setTheme(checked ? "dark" : "light")}
           />

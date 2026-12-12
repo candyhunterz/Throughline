@@ -42,6 +42,7 @@ export async function createTimeLog(curriculumId: number, formData: FormData) {
   });
 
   revalidatePath("/");
+  revalidatePath("/learning");
   revalidatePath(`/curriculum/${curriculumId}`);
   revalidatePath("/schedule");
   if (parsed.phaseId) {
@@ -62,6 +63,7 @@ export async function deleteTimeLog(timeLogId: number, curriculumId: number) {
   });
 
   revalidatePath("/");
+  revalidatePath("/learning");
   revalidatePath(`/curriculum/${curriculumId}`);
   revalidatePath("/schedule");
 }

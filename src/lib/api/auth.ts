@@ -1,7 +1,7 @@
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { forbidden, unauthenticated } from "@/lib/api/errors";
-import { hasScope, type ApiTokenScope } from "@/lib/api/scopes";
+import { API_TOKEN_SCOPES, hasScope, type ApiTokenScope } from "@/lib/api/scopes";
 import { hashApiToken } from "@/lib/learning/api-token-service";
 
 export type ApiUser = {
@@ -10,7 +10,14 @@ export type ApiUser = {
   email: string | null;
   authType: "session" | "token";
   scopes: string[];
+  /** Present for bearer-token requests: which token made the call. */
+  tokenId?: string;
+  /** Present for bearer-token requests: the token's label, used as provenance. */
+  tokenLabel?: string;
 };
+
+/** Browser sessions are the human; they hold every scope. */
+const SESSION_SCOPES: string[] = [...API_TOKEN_SCOPES];
 
 function bearerToken(request?: Request) {
   const header = request?.headers.get("authorization");
@@ -48,6 +55,8 @@ export async function requireUser(request?: Request, requiredScope?: ApiTokenSco
       email: apiToken.user.email ?? null,
       authType: "token",
       scopes: apiToken.scopes,
+      tokenId: apiToken.id,
+      tokenLabel: apiToken.label,
     };
   }
 
@@ -62,7 +71,7 @@ export async function requireUser(request?: Request, requiredScope?: ApiTokenSco
     name: session.user.name ?? null,
     email: session.user.email ?? null,
     authType: "session",
-    scopes: ["learning:read", "learning:write"],
+    scopes: SESSION_SCOPES,
   };
 }
 
@@ -78,6 +87,6 @@ export async function requireSessionUser(): Promise<ApiUser> {
     name: session.user.name ?? null,
     email: session.user.email ?? null,
     authType: "session",
-    scopes: ["learning:read", "learning:write"],
+    scopes: SESSION_SCOPES,
   };
 }

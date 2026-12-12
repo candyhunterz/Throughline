@@ -18,8 +18,8 @@ export default async function InvitePage({
     await acceptFriendInvite(token);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Invalid invite link";
-    redirect(`/?invite_error=${encodeURIComponent(message)}`);
+    redirect(`/learning?invite_error=${encodeURIComponent(message)}`);
   }
 
-  redirect("/?invite_accepted=true");
+  redirect("/learning?invite_accepted=true");
 }

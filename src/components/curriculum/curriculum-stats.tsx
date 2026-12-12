@@ -2,8 +2,8 @@
 
 import { Card } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import { formatMinutesToHours, calculateStreak } from "@/lib/utils";
-import { Clock, Target, Flame, DollarSign } from "lucide-react";
+import { formatMinutesToHours } from "@/lib/utils";
+import { Clock, Target, DollarSign } from "lucide-react";
 import type { CurriculumWithDetails } from "@/types";
 
 interface CurriculumStatsProps {
@@ -18,14 +18,12 @@ export function CurriculumStats({ curriculum }: CurriculumStatsProps) {
   const totalMinutes = curriculum.timeLogs.reduce((sum, log) => sum + log.minutes, 0);
   const totalEstimatedHours = curriculum.phases.reduce((sum, p) => sum + p.estimatedHours, 0);
 
-  const streak = calculateStreak(curriculum.timeLogs.map((l) => l.date));
-
   const totalCost = curriculum.phases
     .flatMap((p) => p.topics)
     .reduce((sum, t) => sum + (t.cost ?? 0), 0);
 
   return (
-    <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+    <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
       <Card className="p-4">
         <div className="flex items-center gap-2 mb-2">
           <Target className="h-4 w-4 text-primary" />
@@ -42,16 +40,8 @@ export function CurriculumStats({ curriculum }: CurriculumStatsProps) {
         </div>
         <p className="font-mono text-lg font-bold">{formatMinutesToHours(totalMinutes)}</p>
         <p className="text-xs text-muted-foreground mt-1">of {totalEstimatedHours}h estimated</p>
-      </Card>
-
-      <Card className="p-4">
-        <div className="flex items-center gap-2 mb-2">
-          <Flame className="h-4 w-4 text-orange-500" />
-          <span className="text-xs text-muted-foreground">Streak</span>
-        </div>
-        <p className="font-mono text-lg font-bold">{streak} day{streak !== 1 ? "s" : ""}</p>
         {curriculum.weeklyHourGoal && (
-          <p className="text-xs text-muted-foreground mt-1">{curriculum.weeklyHourGoal}h/week goal</p>
+          <p className="text-xs text-muted-foreground">{curriculum.weeklyHourGoal}h/week planned</p>
         )}
       </Card>
 

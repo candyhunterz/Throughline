@@ -10,7 +10,7 @@ export default function NotFound() {
         The page you&apos;re looking for doesn&apos;t exist or has been moved.
       </p>
       <Button asChild>
-        <Link href="/">Back to Dashboard</Link>
+        <Link href="/">Back to Overview</Link>
       </Button>
     </div>
   );

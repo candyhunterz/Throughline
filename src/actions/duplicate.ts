@@ -63,5 +63,6 @@ export async function duplicateCurriculum(id: number): Promise<{ id: number }> {
   });
 
   revalidatePath("/");
+  revalidatePath("/learning");
   return { id: copy.id };
 }

@@ -147,4 +147,5 @@ export async function updateWeeklyDaysGoal(goal: number) {
   });
 
   revalidatePath("/");
+  revalidatePath("/learning");
 }

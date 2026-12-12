@@ -1,7 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth-helpers";
 import { startOfWeek, endOfWeek } from "date-fns";
-import { calculateStreak } from "@/lib/utils";
 import type { DashboardCurriculum, DashboardStats } from "@/types";
 
 export async function getDashboardCurriculums(): Promise<DashboardCurriculum[]> {
@@ -33,7 +32,7 @@ export async function getDashboardStats(): Promise<DashboardStats> {
   const weekStart = startOfWeek(now, { weekStartsOn: 1 });
   const weekEnd = endOfWeek(now, { weekStartsOn: 1 });
 
-  const [weekLogs, allDates, activeCount] = await Promise.all([
+  const [weekLogs, activeCount] = await Promise.all([
     prisma.timeLog.findMany({
       where: {
         curriculum: { userId },
@@ -41,22 +40,15 @@ export async function getDashboardStats(): Promise<DashboardStats> {
       },
       select: { minutes: true },
     }),
-    prisma.timeLog.findMany({
-      where: { curriculum: { userId } },
-      select: { date: true },
-      orderBy: { date: "desc" },
-    }),
     prisma.curriculum.count({
       where: { userId, status: "active" },
     }),
   ]);
 
   const totalMinutesThisWeek = weekLogs.reduce((sum, log) => sum + log.minutes, 0);
-  const streak = calculateStreak(allDates.map((d) => d.date));
 
   return {
     totalHoursThisWeek: totalMinutesThisWeek / 60,
-    streak,
     activeCurriculums: activeCount,
   };
 }

@@ -1,7 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth-helpers";
 import { startOfWeek, endOfWeek, subWeeks, getDay } from "date-fns";
-import { calculateStreak } from "@/lib/utils";
 import type { WeeklyReviewData } from "@/types";
 
 export type { WeeklyReviewData };
@@ -20,7 +19,6 @@ export async function getWeeklyReview(): Promise<WeeklyReviewData> {
     lastWeekLogs,
     topicsThisWeek,
     topicsLastWeek,
-    allDates,
     curriculums,
     user,
   ] = await Promise.all([
@@ -51,11 +49,6 @@ export async function getWeeklyReview(): Promise<WeeklyReviewData> {
         completed: true,
         updatedAt: { gte: lastWeekStart, lte: lastWeekEnd },
       },
-    }),
-    prisma.timeLog.findMany({
-      where: { curriculum: { userId } },
-      select: { date: true },
-      orderBy: { date: "desc" },
     }),
     prisma.curriculum.findMany({
       where: { userId, status: "active" },
@@ -92,7 +85,6 @@ export async function getWeeklyReview(): Promise<WeeklyReviewData> {
     0
   );
 
-  const streak = calculateStreak(allDates.map((d) => d.date));
   const totalMinutesThisWeek = thisWeekLogs.reduce((sum, l) => sum + l.minutes, 0);
 
   // Compute active days this week (0=Mon through 6=Sun)
@@ -111,7 +103,6 @@ export async function getWeeklyReview(): Promise<WeeklyReviewData> {
     lastWeek: aggregateByCurriculum(lastWeekLogs),
     topicsCompletedThisWeek: topicsThisWeek,
     topicsCompletedLastWeek: topicsLastWeek,
-    streak,
     weeklyGoalMinutes: totalGoalMinutes,
     totalMinutesThisWeek,
     weeklyDaysGoal: user?.weeklyDaysGoal ?? 0,

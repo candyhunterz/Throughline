@@ -9,3 +9,10 @@ node_modules
 # Next.js
 /.next
 /out
+.migration-check.*
+
+# Playwright output (e2e/screenshots/ is kept on purpose)
+/playwright-report/
+/test-results/
+/blob-report/
+/playwright/.cache/

@@ -1,0 +1,18 @@
+{
+  "action": "published",
+  "repository": {
+    "full_name": "acme/example-repo",
+    "html_url": "https://github.example.test/acme/example-repo"
+  },
+  "release": {
+    "id": 900001,
+    "tag_name": "v1.2.0",
+    "name": "v1.2.0: offline sync",
+    "html_url": "https://github.example.test/acme/example-repo/releases/tag/v1.2.0",
+    "published_at": "2026-12-10T20:00:00Z",
+    "draft": false,
+    "prerelease": false,
+    "body": "Offline sync for sketches. Thanks to everyone who tested the beta.",
+    "author": { "login": "ada-example" }
+  }
+}

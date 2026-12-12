@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { TrendingUp, TrendingDown, Minus, ChevronDown, ChevronUp, Flame, Target } from "lucide-react";
+import { TrendingUp, TrendingDown, Minus, ChevronDown, ChevronUp, Target } from "lucide-react";
 import { formatMinutesToHours } from "@/lib/utils";
 import { updateWeeklyDaysGoal } from "@/actions/settings";
 import type { WeeklyReviewData } from "@/queries/weekly-review";
@@ -152,7 +152,6 @@ export function WeeklyReviewCard({ data }: WeeklyReviewCardProps) {
     lastWeek,
     topicsCompletedThisWeek,
     topicsCompletedLastWeek,
-    streak,
     weeklyGoalMinutes,
     totalMinutesThisWeek,
     weeklyDaysGoal,
@@ -204,7 +203,7 @@ export function WeeklyReviewCard({ data }: WeeklyReviewCardProps) {
       </div>
 
       {/* Summary row always visible */}
-      <div className="mt-3 grid grid-cols-3 gap-4 text-center">
+      <div className="mt-3 grid grid-cols-2 gap-4 text-center">
         <div>
           <p className="text-xs text-muted-foreground">This Week</p>
           <p className="font-mono font-bold text-sm">
@@ -216,13 +215,6 @@ export function WeeklyReviewCard({ data }: WeeklyReviewCardProps) {
           <div className="flex items-center justify-center gap-1">
             <p className="font-mono font-bold text-sm">{topicsCompletedThisWeek}</p>
             <TrendIcon current={topicsCompletedThisWeek} previous={topicsCompletedLastWeek} />
-          </div>
-        </div>
-        <div>
-          <p className="text-xs text-muted-foreground">Streak</p>
-          <div className="flex items-center justify-center gap-1">
-            <Flame className="h-3.5 w-3.5 text-orange-500" />
-            <p className="font-mono font-bold text-sm">{streak}d</p>
           </div>
         </div>
       </div>
