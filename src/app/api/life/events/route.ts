@@ -1,10 +1,10 @@
 import { lifeRoute, writeResponse, cuidParam, enumParam } from "@/lib/life/http";
-import { idempotencyKeyFromHeaders, optionalDateParam, parsePageParams } from "@/lib/api/validation";
+import { idempotencyKeyFromHeaders, parsePageParams } from "@/lib/api/validation";
 import { EVENT_TIMEFRAMES, EVENT_TYPES } from "@/lib/life/constants";
 import { createEvent, listEvents } from "@/lib/life/records";
 import { eventCreateSchema } from "@/lib/life/validation";
 
-export const GET = lifeRoute("life:read", ({ actor, searchParams }) =>
+export const GET = lifeRoute("life:read", async ({ actor, searchParams, dateParam }) =>
   listEvents(
     actor,
     {
@@ -12,8 +12,8 @@ export const GET = lifeRoute("life:read", ({ actor, searchParams }) =>
       eventType: enumParam(searchParams, "eventType", EVENT_TYPES),
       threadId: cuidParam(searchParams, "threadId"),
       domainId: cuidParam(searchParams, "domainId"),
-      from: optionalDateParam(searchParams.get("from"), "from"),
-      to: optionalDateParam(searchParams.get("to"), "to"),
+      from: await dateParam("from"),
+      to: await dateParam("to", "end"),
     },
     parsePageParams(searchParams),
   ),

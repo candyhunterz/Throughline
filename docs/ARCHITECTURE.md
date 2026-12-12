@@ -258,7 +258,7 @@ stateDiagram-v2
 ```
 
 - Agents create `planned` or `reported` only. They may never set `confirmed`, `verified` or `dismissed` (`403`), and never move an outcome with `confirmedAt` back to `planned` or `reported`; they may move their own unconfirmed outcome between `planned` and `reported`.
-- An agent's outcome without a `contribution` is stored as `unknown`; the person's defaults to `human`.
+- An agent's outcome without a `contribution` is stored as `unknown`; the person's defaults to `human`. Likewise an activity the person records defaults to `humanInvolvement: primary`.
 - `verified` requires at least one piece of evidence. When a verified outcome loses its last evidence it returns to `confirmed`.
 - The person may set any status with `PATCH` (a requested `verified` on creation is stored as `confirmed`).
 - Only `confirmed` and `verified` count as accomplished in summaries and context.
@@ -313,7 +313,8 @@ Deliberate limits and open decisions are listed in [API.md, Known gaps](API.md#k
 - `User.timeZone` holds an IANA zone name; it defaults to `UTC` (also for every existing user after migration). The person changes it with `PATCH /api/life/settings`.
 - `src/lib/life/time.ts` computes period bounds with `Intl.DateTimeFormat` only (no date library): it reads the wall clock in the zone, finds the Monday-start week, calendar month or calendar year, and converts the local midnights back to UTC instants, re-checking once across daylight-saving changes. Bounds are `[start, end)`.
 - A `date=YYYY-MM-DD` query parameter is read as that calendar day (at local noon) in the person's zone.
-- Body dates are parsed in the person's zone (`parseLifeDate` in `time.ts`, applied through `parseInTimeZone` while the route's `parseBody` validates): an instant with `Z` or an offset is kept; an offset-less date-time is wall-clock time in the zone; a calendar day, month or year is local noon on that day. Query parameters `from`/`to`/`since` are instants.
+- `from`, `to` and `since` query parameters are read in the person's zone (`parseLifeQueryDate`): a calendar `to` covers that whole day, month or year.
+- Body dates are parsed in the person's zone (`parseLifeDate` in `time.ts`, applied through `parseInTimeZone` while the route's `parseBody` validates): an instant with `Z` or an offset is kept; an offset-less date-time is wall-clock time in the zone; a calendar day, month or year is local noon on that day. Query parameters `from`/`to`/`since` go through `parseLifeQueryDate` (see below).
 - Summaries, AI usage, timeline year filters and default review end dates use the person's zone and say which zone they used.
 - Context's `windowDays` is a rolling window in absolute time, not calendar days.
 - The cloud server's own time zone never matters, except in the unchanged learning `GET /api/weekly-summary`, which still uses the server's week.

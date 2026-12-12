@@ -1,17 +1,17 @@
 import { lifeRoute, enumParam, writeResponse } from "@/lib/life/http";
-import { idempotencyKeyFromHeaders, optionalDateParam, parsePageParams } from "@/lib/api/validation";
+import { idempotencyKeyFromHeaders, parsePageParams } from "@/lib/api/validation";
 import { REVIEW_PERIODS } from "@/lib/life/constants";
 import { createReview, listReviews } from "@/lib/life/records";
 import { periodBounds } from "@/lib/life/time";
 import { isCalendarDateInput, reviewCreateSchema } from "@/lib/life/validation";
 
-export const GET = lifeRoute("life:read", ({ actor, searchParams }) =>
+export const GET = lifeRoute("life:read", async ({ actor, searchParams, dateParam }) =>
   listReviews(
     actor,
     {
       period: enumParam(searchParams, "period", REVIEW_PERIODS),
-      from: optionalDateParam(searchParams.get("from"), "from"),
-      to: optionalDateParam(searchParams.get("to"), "to"),
+      from: await dateParam("from"),
+      to: await dateParam("to", "end"),
     },
     parsePageParams(searchParams),
   ),

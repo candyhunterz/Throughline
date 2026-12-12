@@ -235,7 +235,7 @@ All paths below are under `/api/life`. Behaviour described here is taken from `s
   - with `Z` or an offset (`"2026-11-03T18:30:00-08:00"`): that instant, as given;
   - a date-time without an offset (`"2026-11-03T18:30"`): that wall-clock time in the person's time zone;
   - a calendar day, month or year (`"2026-11-03"`, `"2026-11"`, `"2026"`): **noon** in the person's time zone on that day (the first day of the month or year), so it never slips into a neighbouring day.
-  Anything else, including `"11/03/2026"` or `"2026-02-30"`, is a `400`. Query parameters (`from`, `to`, `since`) are instants; a date-only `from`/`to` there still means midnight UTC. The `date` query parameter of `/summaries` and `/ai-usage` is a calendar day in the person's zone. Period boundaries (weekly, monthly, annual) use the person's time zone, see [Time zones](#time-zones).
+  Anything else, including `"11/03/2026"` or `"2026-02-30"`, is a `400`. Query parameters (`from`, `to`, `since`) are read in the person's time zone too: an instant with `Z` or an offset is that instant; a time without an offset is that wall-clock time; a calendar value (`2026-12-01`, `2026-12`, `2026`) in `from` or `since` means local midnight at its start, and in `to` means local midnight at the start of the next day, month or year, so `from=2026-12-01&to=2026-12-31` covers all of 1–31 December. Ranges stay `from` inclusive, `to` exclusive. The `date` query parameter of `/summaries` and `/ai-usage` is a calendar day in the person's zone. Period boundaries (weekly, monthly, annual) use the person's time zone, see [Time zones](#time-zones).
 - Optional text fields accept `""`, which is stored as `null`. Strings are trimmed and length-capped.
 - Links (`url`, `links[].url`, `mediaLinks[].url`, `evidenceUrl`) must be `http://` or `https://`.
 - Every record carries `version` (optimistic concurrency) and `source: { type, label }` (provenance). `type` is `"user"` for the person and `"agent"` for an API token.
@@ -972,7 +972,7 @@ An activity is effort: what was done, separate from what came of it. Human minut
 
 `GET /activities`: `threadId`, `classification`, `from`, `to`, `limit`, `cursor`.
 
-`POST /activities` body: `summary` (≤300, required), `occurredAt` (required), `details` (≤4,000), `humanMinutes` (0-100,000 or `null`), `humanMinutesEstimate`, `aiRuntimeMinutes` (0-1,000,000), `agentCount` (0-10,000), `tokenCount` (0-10^12), `humanInvolvement` and `aiInvolvement` (`unknown`, `none`, `light`, `substantial`, `primary`; human defaults to `unknown`), `classification` (`production`, `optimization`, `exploration`, `enjoyment`, `unclassified` default), `reflection` (≤2,000), `evidenceUrl`, `visibility`, `threadIds` (≤20), `outcomeIds` (≤50), `dedupeKey`, `externalId`, `sourceLabel`, `idempotencyKey`.
+`POST /activities` body: `summary` (≤300, required), `occurredAt` (required), `details` (≤4,000), `humanMinutes` (0-100,000 or `null`), `humanMinutesEstimate`, `aiRuntimeMinutes` (0-1,000,000), `agentCount` (0-10,000), `tokenCount` (0-10^12), `humanInvolvement` and `aiInvolvement` (`unknown`, `none`, `light`, `substantial`, `primary`; `humanInvolvement` defaults to `primary` when the person records it and `unknown` when an agent does; `aiInvolvement` defaults to `none` for the person and `unknown` for an agent), `classification` (`production`, `optimization`, `exploration`, `enjoyment`, `unclassified` default), `reflection` (≤2,000), `evidenceUrl`, `visibility`, `threadIds` (≤20), `outcomeIds` (≤50), `dedupeKey`, `externalId`, `sourceLabel`, `idempotencyKey`.
 
 ```json
 {

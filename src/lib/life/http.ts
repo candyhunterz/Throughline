@@ -8,6 +8,7 @@ import { parseCuid, parseJsonBody } from "@/lib/api/validation";
 import { actorFromApiUser, type LifeActor } from "@/lib/life/actor";
 import { getUserTimeZone } from "@/lib/life/common";
 import { parseInTimeZone } from "@/lib/life/validation";
+import { parseLifeQueryDate } from "@/lib/life/time";
 
 type RouteContext = { params: Promise<Record<string, string | string[] | undefined>> };
 
@@ -24,6 +25,11 @@ export type LifeHandlerContext = {
   parseBody: <T>(schema: z.ZodType<T>, options?: { maxBytes?: number }) => Promise<T>;
   /** The person's IANA time zone, looked up once per request. */
   timeZone: () => Promise<string>;
+  /**
+   * Reads a date query parameter in the person's time zone (see parseLifeQueryDate).
+   * `edge: "end"` is for exclusive upper bounds such as `to`.
+   */
+  dateParam: (name: string, edge?: "start" | "end") => Promise<Date | undefined>;
 };
 
 /**
@@ -40,13 +46,21 @@ export function lifeRoute(scope: ApiTokenScope, handler: (context: LifeHandlerCo
       const actor = actorFromApiUser(apiUser);
       let zone: Promise<string> | null = null;
       const timeZone = () => (zone ??= getUserTimeZone(actor.userId));
+      const searchParams = new URL(request.url).searchParams;
       const result = await handler({
         request,
         actor,
         apiUser,
         params,
-        searchParams: new URL(request.url).searchParams,
+        searchParams,
         timeZone,
+        dateParam: async (name: string, edge: "start" | "end" = "start") => {
+          const value = searchParams.get(name);
+          if (!value) return undefined;
+          const date = parseLifeQueryDate(value, await timeZone(), edge);
+          if (!date) throw validationError(`Invalid ${name}`);
+          return date;
+        },
         parseBody: async <T>(schema: z.ZodType<T>, options: { maxBytes?: number } = {}) => {
           const zoneName = await timeZone();
           return parseJsonBody(request, schema, {

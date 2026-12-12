@@ -1342,6 +1342,22 @@ describeWithDb("Life API integration", () => {
       expect(timeline2026.body.items.map((item: Json) => item.id)).toEqual([late2026.id]);
     });
 
+    it("reads from/to query dates on the person's calendar", async () => {
+      const ada = await createTestUser("ada", "Pacific/Auckland");
+      const newYear = await createOutcomeAs(session(ada.id), { title: "New Year swim", occurredAt: "2026-12-31T12:00:00.000Z" });
+      const late2026 = await createOutcomeAs(session(ada.id), { title: "December swim", occurredAt: "2026-12-31T10:00:00.000Z" });
+
+      // to=2026-12-31 includes all of 31 December in Auckland, and nothing from 1 January.
+      const december = await get("outcomes", session(ada.id), "/api/life/outcomes?from=2026-12-01&to=2026-12-31");
+      expect(december.body.items.map((item: Json) => item.id)).toEqual([late2026.id]);
+      const january = await get("outcomes", session(ada.id), "/api/life/outcomes?from=2027-01&to=2027-01");
+      expect(january.body.items.map((item: Json) => item.id)).toEqual([newYear.id]);
+      // An instant is still read as that instant, with to exclusive.
+      const instant = await get("outcomes", session(ada.id), "/api/life/outcomes?from=2026-12-31T11:00:00Z&to=2026-12-31T12:00:00Z");
+      expect(instant.body.items.map((item: Json) => item.id)).toEqual([]);
+      expectError(await get("outcomes", session(ada.id), "/api/life/outcomes?from=2026-13-01"), 400, "VALIDATION_ERROR");
+    });
+
     it("moves the boundaries when the person changes their time zone", async () => {
       const ada = await createTestUser("ada", "UTC");
       const outcome = await createOutcomeAs(session(ada.id), { occurredAt: "2026-05-18T06:30:00.000Z" });

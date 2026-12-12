@@ -136,7 +136,7 @@ export async function insertActivity(tx: Tx, actor: LifeActor, input: ActivityCr
       aiRuntimeMinutes: input.aiRuntimeMinutes ?? null,
       agentCount: input.agentCount ?? null,
       tokenCount: input.tokenCount ?? null,
-      humanInvolvement: input.humanInvolvement ?? "unknown",
+      humanInvolvement: input.humanInvolvement ?? (isHuman(actor) ? "primary" : "unknown"),
       aiInvolvement: input.aiInvolvement ?? (isHuman(actor) ? "none" : "unknown"),
       classification: input.classification ?? "unclassified",
       reflection: input.reflection ?? null,

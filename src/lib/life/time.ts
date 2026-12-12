@@ -188,3 +188,34 @@ export function parseLifeDate(value: string, timeZone: string | null): { date: D
   }
   return null;
 }
+
+/**
+ * Reads a date from a query parameter (`from`, `to`, `since`) in the person's time zone.
+ *
+ * - With `Z` or an offset: that instant.
+ * - Without an offset (`2026-12-01T09:00`): that wall-clock time in `timeZone`.
+ * - A calendar value (`2026-12-01`, `2026-12` or `2026`): for `edge: "start"`, local
+ *   midnight at the start of that day, month or year; for `edge: "end"`, local midnight at
+ *   the start of the next one. Ranges are `from` inclusive and `to` exclusive, so
+ *   `from=2026-12-01&to=2026-12-31` covers all of 1–31 December on the person's calendar.
+ *
+ * Returns null for anything that is not ISO 8601.
+ */
+export function parseLifeQueryDate(value: string, timeZone: string, edge: "start" | "end"): Date | null {
+  const text = value.trim();
+  const calendar = LOCAL_DAY.exec(text);
+  if (!calendar) return parseLifeDate(text, timeZone)?.date ?? null;
+  const year = Number(calendar[1]);
+  const month = calendar[2] === undefined ? null : Number(calendar[2]);
+  const day = calendar[3] === undefined ? null : Number(calendar[3]);
+  if (!validCalendar(year, month ?? 1, day ?? 1)) return null;
+  if (edge === "start") return zonedTimeToUtc(year, month ?? 1, day ?? 1, timeZone);
+  if (day !== null) {
+    const next = new Date(Date.UTC(year, month! - 1, day + 1));
+    return zonedTimeToUtc(next.getUTCFullYear(), next.getUTCMonth() + 1, next.getUTCDate(), timeZone);
+  }
+  if (month !== null) {
+    return month === 12 ? zonedTimeToUtc(year + 1, 1, 1, timeZone) : zonedTimeToUtc(year, month + 1, 1, timeZone);
+  }
+  return zonedTimeToUtc(year + 1, 1, 1, timeZone);
+}

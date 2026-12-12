@@ -1,10 +1,10 @@
 import { lifeRoute, writeResponse, cuidParam, enumParam } from "@/lib/life/http";
-import { idempotencyKeyFromHeaders, optionalDateParam, parsePageParams } from "@/lib/api/validation";
+import { idempotencyKeyFromHeaders, parsePageParams } from "@/lib/api/validation";
 import { REFLECTION_STATUSES } from "@/lib/life/constants";
 import { createReflection, listReflections } from "@/lib/life/records";
 import { reflectionCreateSchema } from "@/lib/life/validation";
 
-export const GET = lifeRoute("life:read", ({ actor, searchParams }) =>
+export const GET = lifeRoute("life:read", async ({ actor, searchParams, dateParam }) =>
   listReflections(
     actor,
     {
@@ -12,8 +12,8 @@ export const GET = lifeRoute("life:read", ({ actor, searchParams }) =>
       domainId: cuidParam(searchParams, "domainId"),
       authorType: enumParam(searchParams, "authorType", ["user", "agent"] as const),
       status: enumParam(searchParams, "status", REFLECTION_STATUSES),
-      from: optionalDateParam(searchParams.get("from"), "from"),
-      to: optionalDateParam(searchParams.get("to"), "to"),
+      from: await dateParam("from"),
+      to: await dateParam("to", "end"),
     },
     parsePageParams(searchParams),
   ),

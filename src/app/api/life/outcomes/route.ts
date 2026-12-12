@@ -1,10 +1,10 @@
 import { lifeRoute, listParam, cuidParam, enumParam, textParam, writeResponse } from "@/lib/life/http";
-import { idempotencyKeyFromHeaders, optionalDateParam, parsePageParams } from "@/lib/api/validation";
+import { idempotencyKeyFromHeaders, parsePageParams } from "@/lib/api/validation";
 import { CONTRIBUTIONS, OUTCOME_CATEGORIES, OUTCOME_STATUSES } from "@/lib/life/constants";
 import { createOutcome, listOutcomes } from "@/lib/life/outcomes";
 import { outcomeCreateSchema } from "@/lib/life/validation";
 
-export const GET = lifeRoute("life:read", ({ actor, searchParams }) =>
+export const GET = lifeRoute("life:read", async ({ actor, searchParams, dateParam }) =>
   listOutcomes(
     actor,
     {
@@ -13,8 +13,8 @@ export const GET = lifeRoute("life:read", ({ actor, searchParams }) =>
       contribution: enumParam(searchParams, "contribution", CONTRIBUTIONS),
       threadId: cuidParam(searchParams, "threadId"),
       domainId: cuidParam(searchParams, "domainId"),
-      from: optionalDateParam(searchParams.get("from"), "from"),
-      to: optionalDateParam(searchParams.get("to"), "to"),
+      from: await dateParam("from"),
+      to: await dateParam("to", "end"),
       q: textParam(searchParams, "q"),
     },
     parsePageParams(searchParams),

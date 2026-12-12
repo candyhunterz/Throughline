@@ -163,12 +163,11 @@ download. Each was smoke-checked against the built app over HTTP instead (see re
   download, so the 15 workflow tests and the screenshot spec are written but unrun. To run
   them locally: `npx playwright install chromium`, point `E2E_DATABASE_URL` at a disposable
   database, then `npm run test:e2e` and `npm run test:e2e:screenshots` (see `docs/TESTING.md`).
-- **Query-parameter dates.** Dates in request *bodies* are read in the person's time zone.
-  Query parameters such as `from`, `to` and `since` are read as instants (ISO with offset,
-  or UTC). Open question for the owner: read them in the person's time zone as well?
-- **Default contribution.** A human-created record defaults to contribution `human`; an
-  agent-created one defaults to `unknown`, shown as "Not recorded". Open question: should the
-  human default also be `unknown`?
+- **Query-parameter dates** (decided by the owner, Dec 12): `from`, `to` and `since` are read in
+  the person's time zone, like body dates. A calendar `to` covers that whole day, month or year.
+- **Default contribution** (decided by the owner, Dec 12): what the person records defaults to
+  their own work (outcome `contribution: human`, activity `humanInvolvement: primary`); what an
+  agent records defaults to `unknown`, shown as "Not recorded".
 - **Export is life-only.** `GET /api/life/export` streams every life table. Learning data is
   not included in that file.
 - **No integrations shipped.** Ingestion is a generic contract (batch endpoint, dedupe keys,
@@ -209,7 +208,7 @@ download. Each was smoke-checked against the built app over HTTP instead (see re
 ### Verification results (on this branch)
 | Check | Result |
 | --- | --- |
-| `npx vitest run` with `TEST_DATABASE_URL` | 26 files, 282 tests passed |
+| `npx vitest run` with `TEST_DATABASE_URL` | 26 files, 288 tests passed |
 | `npx vitest run` without a database | DB suites skip, unit suites pass |
 | `npx tsc --noEmit` | clean |
 | `npm run lint` | clean |

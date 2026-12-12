@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   daysAgo,
   parseLifeDate,
+  parseLifeQueryDate,
   parseAnchor,
   periodBounds,
   startOfZonedDay,
@@ -259,5 +260,29 @@ describe("parseLifeDate", () => {
     expect(parseLifeDate("10/03/2026", zone)).toBeNull();
     expect(parseLifeDate("2026-02-30", zone)).toBeNull();
     expect(parseLifeDate("soon", zone)).toBeNull();
+  });
+});
+
+describe("parseLifeQueryDate", () => {
+  const LA = "America/Los_Angeles";
+  it("reads a calendar day as local midnight, and as the next midnight for an upper bound", () => {
+    expect(iso(parseLifeQueryDate("2026-12-01", LA, "start")!)).toBe("2026-12-01T08:00:00.000Z");
+    expect(iso(parseLifeQueryDate("2026-12-01", LA, "end")!)).toBe("2026-12-02T08:00:00.000Z");
+  });
+  it("reads months and years whole", () => {
+    expect(iso(parseLifeQueryDate("2026-12", LA, "start")!)).toBe("2026-12-01T08:00:00.000Z");
+    expect(iso(parseLifeQueryDate("2026-12", LA, "end")!)).toBe("2027-01-01T08:00:00.000Z");
+    expect(iso(parseLifeQueryDate("2026", LA, "end")!)).toBe("2027-01-01T08:00:00.000Z");
+  });
+  it("crosses a DST change at local midnight", () => {
+    expect(iso(parseLifeQueryDate("2026-03-08", LA, "end")!)).toBe("2026-03-09T07:00:00.000Z");
+  });
+  it("keeps instants and reads wall-clock times in the zone", () => {
+    expect(iso(parseLifeQueryDate("2026-12-01T09:00:00Z", LA, "end")!)).toBe("2026-12-01T09:00:00.000Z");
+    expect(iso(parseLifeQueryDate("2026-12-01T09:00", LA, "start")!)).toBe("2026-12-01T17:00:00.000Z");
+  });
+  it("rejects invalid values", () => {
+    expect(parseLifeQueryDate("2026-02-30", LA, "start")).toBeNull();
+    expect(parseLifeQueryDate("yesterday", LA, "start")).toBeNull();
   });
 });
