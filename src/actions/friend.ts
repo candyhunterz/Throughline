@@ -34,6 +34,7 @@ export async function sendFriendRequest(email: string) {
         data: { senderId: userId, receiverId: targetUser.id, status: "pending" },
       });
       revalidatePath("/");
+      revalidatePath("/learning");
       return;
     }
   }
@@ -43,6 +44,7 @@ export async function sendFriendRequest(email: string) {
   });
 
   revalidatePath("/");
+  revalidatePath("/learning");
 }
 
 export async function acceptFriendRequest(friendshipId: number) {
@@ -59,6 +61,7 @@ export async function acceptFriendRequest(friendshipId: number) {
   });
 
   revalidatePath("/");
+  revalidatePath("/learning");
 }
 
 export async function declineFriendRequest(friendshipId: number) {
@@ -75,6 +78,7 @@ export async function declineFriendRequest(friendshipId: number) {
   });
 
   revalidatePath("/");
+  revalidatePath("/learning");
 }
 
 export async function removeFriend(friendshipId: number) {
@@ -93,6 +97,7 @@ export async function removeFriend(friendshipId: number) {
   });
 
   revalidatePath("/");
+  revalidatePath("/learning");
 }
 
 export async function generateFriendInvite(): Promise<string> {
@@ -149,6 +154,7 @@ export async function acceptFriendInvite(token: string) {
   await prisma.friendInvite.delete({ where: { id: invite.id } });
 
   revalidatePath("/");
+  revalidatePath("/learning");
 }
 
 export async function giveKudos(activityId: number, message?: string) {
@@ -182,4 +188,5 @@ export async function giveKudos(activityId: number, message?: string) {
   });
 
   revalidatePath("/");
+  revalidatePath("/learning");
 }

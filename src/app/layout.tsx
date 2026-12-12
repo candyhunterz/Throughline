@@ -5,6 +5,8 @@ import { Toaster } from "@/components/ui/sonner";
 import { Navbar } from "@/components/navbar";
 import { auth } from "@/lib/auth";
 import { ClientProviders } from "@/components/client-providers";
+import { countPending } from "@/lib/life/pending";
+import { getLifeSettings } from "@/lib/life/common";
 import "./globals.css";
 
 const inter = Inter({
@@ -19,7 +21,7 @@ const jetbrainsMono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   title: "Throughline",
-  description: "Track every learning journey in one place",
+  description: "A life remembered, not a life scored.",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
@@ -35,12 +37,24 @@ export const viewport: Viewport = {
   themeColor: "#14b8a6",
 };
 
+/** What the navbar needs about life data. A failure here never takes the whole page down. */
+async function navState(userId: string) {
+  try {
+    const [pendingCount, settings] = await Promise.all([countPending(userId), getLifeSettings(userId)]);
+    return { pendingCount, aiUsageEnabled: settings.aiUsageEnabled };
+  } catch (error) {
+    console.error(`[layout] navbar state unavailable: ${error instanceof Error ? error.name : typeof error}`);
+    return null;
+  }
+}
+
 export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   const session = await auth();
+  const nav = session?.user?.id ? await navState(session.user.id) : null;
 
   return (
     <html lang="en" suppressHydrationWarning>
@@ -56,7 +70,9 @@ export default async function RootLayout({
           enableSystem
           disableTransitionOnChange
         >
-          {session?.user && <Navbar user={session.user} />}
+          {session?.user && (
+            <Navbar user={session.user} pendingCount={nav?.pendingCount ?? 0} aiUsageEnabled={nav?.aiUsageEnabled ?? false} />
+          )}
           <main className={session?.user ? "pt-16" : ""}>
             {children}
           </main>

@@ -38,7 +38,7 @@ export function CurriculumHeader({ curriculum }: CurriculumHeaderProps) {
     startTransition(async () => {
       await deleteCurriculum(curriculum.id);
       toast.success("Curriculum deleted");
-      router.push("/");
+      router.push("/learning");
     });
   }
 
@@ -65,8 +65,8 @@ export function CurriculumHeader({ curriculum }: CurriculumHeaderProps) {
 
   return (
     <div className="mb-8">
-      <Link href="/" className="text-sm text-muted-foreground hover:text-foreground flex items-center gap-1 mb-4">
-        <ArrowLeft className="h-3 w-3" /> Back to dashboard
+      <Link href="/learning" className="text-sm text-muted-foreground hover:text-foreground flex items-center gap-1 mb-4">
+        <ArrowLeft className="h-3 w-3" /> Back to learning
       </Link>
 
       <div className="space-y-3">

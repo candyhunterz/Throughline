@@ -26,10 +26,10 @@ export function FriendProfileView({ profile }: FriendProfileViewProps) {
 
   return (
     <div>
-      <Link href="/">
+      <Link href="/learning">
         <Button variant="ghost" size="sm" className="mb-6">
           <ArrowLeft className="mr-2 h-4 w-4" />
-          Back to Dashboard
+          Back to learning
         </Button>
       </Link>
 

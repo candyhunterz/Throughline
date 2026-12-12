@@ -27,6 +27,7 @@ export async function createCurriculum(formData: FormData) {
   });
 
   revalidatePath("/");
+  revalidatePath("/learning");
   return { id: curriculum.id };
 }
 
@@ -93,6 +94,7 @@ export async function createCurriculumFromTemplate(templateData: {
   });
 
   revalidatePath("/");
+  revalidatePath("/learning");
   return { id: curriculum.id };
 }
 
@@ -115,6 +117,7 @@ export async function updateCurriculum(id: number, formData: FormData) {
 
   revalidatePath(`/curriculum/${id}`);
   revalidatePath("/");
+  revalidatePath("/learning");
 }
 
 export async function updateCurriculumStatus(id: number, status: string) {
@@ -127,6 +130,7 @@ export async function updateCurriculumStatus(id: number, status: string) {
 
   revalidatePath(`/curriculum/${id}`);
   revalidatePath("/");
+  revalidatePath("/learning");
 }
 
 export async function deleteCurriculum(id: number) {
@@ -137,6 +141,7 @@ export async function deleteCurriculum(id: number) {
   });
 
   revalidatePath("/");
+  revalidatePath("/learning");
 }
 
 export async function toggleFriendVisibility(curriculumId: number) {
@@ -156,6 +161,7 @@ export async function toggleFriendVisibility(curriculumId: number) {
 
   revalidatePath(`/curriculum/${curriculumId}`);
   revalidatePath("/");
+  revalidatePath("/learning");
 }
 
 export async function toggleShareLink(curriculumId: number): Promise<{ shareToken: string | null }> {

@@ -14,10 +14,10 @@ export function InviteToast() {
 
     if (accepted) {
       toast.success("Friend added successfully!");
-      router.replace("/", { scroll: false });
+      router.replace("/learning", { scroll: false });
     } else if (error) {
       toast.error(error);
-      router.replace("/", { scroll: false });
+      router.replace("/learning", { scroll: false });
     }
   }, [searchParams, router]);
 
