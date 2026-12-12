@@ -18,7 +18,7 @@ import {
   type ThreadType,
 } from "@/lib/life/constants";
 import { categoryLabel, contributionLabel } from "@/components/life/outcomes/outcome-display";
-import { DISMISS_OUTCOME_HINT, DISMISS_OUTCOME_LABEL } from "@/components/life/outcomes/outcome-detail-sheet";
+import { DISMISS_OUTCOME_HINT, DISMISS_OUTCOME_LABEL } from "@/components/life/shared-labels";
 import { InterpretationActions, PendingActions } from "@/components/life/pending/pending-actions";
 import { PendingOutcomeEditor } from "@/components/life/pending/pending-outcome-editor";
 import { ProposalFields, type PatchContext } from "@/components/life/pending/proposal-fields";

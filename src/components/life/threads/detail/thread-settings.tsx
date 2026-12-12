@@ -1,5 +1,6 @@
 "use client";
 
+import { type ThreadLink } from "@/components/life/threads/links";
 import { useId, useRef, useState } from "react";
 import Link from "next/link";
 import { BookMarked, Link2, Plus, X } from "lucide-react";
@@ -226,16 +227,6 @@ export function CurriculumControl({
         </Link>
       ) : null}
     </div>
-  );
-}
-
-type ThreadLink = { label: string; url: string };
-
-export function parseLinks(value: unknown): ThreadLink[] {
-  if (!Array.isArray(value)) return [];
-  return value.filter(
-    (item): item is ThreadLink =>
-      typeof item === "object" && item !== null && typeof item.label === "string" && typeof item.url === "string",
   );
 }
 

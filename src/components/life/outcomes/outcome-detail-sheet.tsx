@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState, useTransition } from "react";
+import { DISMISS_OUTCOME_HINT, DISMISS_OUTCOME_LABEL } from "@/components/life/shared-labels";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, Link2, Pencil, Plus, Repeat, ShieldCheck, Trash2, X } from "lucide-react";
@@ -45,8 +46,6 @@ type Props = {
 };
 
 /** Plain wording for setting an outcome aside, shared with the Waiting for you page. */
-export const DISMISS_OUTCOME_LABEL = "Dismiss";
-export const DISMISS_OUTCOME_HINT = "Didn't happen, or not worth keeping.";
 
 export function OutcomeDetailSheet({ outcome, open, onOpenChange, onChange, threads, domains, timeZone, editOnOpen = false }: Props) {
   const router = useRouter();

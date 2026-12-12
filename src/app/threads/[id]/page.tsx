@@ -35,8 +35,8 @@ import {
   TargetDateControl,
   TypeControl,
   VisibilityControl,
-  parseLinks,
 } from "@/components/life/threads/detail/thread-settings";
+import { parseLinks } from "@/components/life/threads/links";
 import { GoalsSection } from "@/components/life/threads/detail/goals-section";
 import {
   DeleteRecordButton,
@@ -44,7 +44,8 @@ import {
   ReflectionForm,
 } from "@/components/life/threads/detail/activity-and-reflection";
 import { describeChange, fieldLabel } from "@/components/life/threads/labels";
-import { THREAD_SECTION_LIMIT, ThreadEvents, ThreadOutcomes } from "@/components/life/threads/detail/thread-records";
+import { ThreadEvents, ThreadOutcomes } from "@/components/life/threads/detail/thread-records";
+import { THREAD_SECTION_LIMIT } from "@/components/life/shared-labels";
 import type { DomainLike } from "@/components/life/threads/domain-chip";
 
 type PageProps = { params: Promise<{ id: string }> };

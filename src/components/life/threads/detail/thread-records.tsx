@@ -1,5 +1,6 @@
 "use client";
 
+import { THREAD_SECTION_LIMIT } from "@/components/life/shared-labels";
 import { useState } from "react";
 import Link from "next/link";
 import { CalendarDays, Sprout } from "lucide-react";
@@ -17,7 +18,6 @@ import { EventDetailSheet, toEventItem } from "@/components/life/timeline/event-
 import { eventTypeLabel } from "@/components/life/timeline/event-type";
 
 /** The thread page shows at most this many of each kind; the full list lives on its own page. */
-export const THREAD_SECTION_LIMIT = 50;
 
 export type ThreadOutcomeRow = {
   id: string;

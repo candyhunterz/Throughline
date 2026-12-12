@@ -66,75 +66,80 @@ changes without explicit authorization. Work lands on `feat/life-continuity` as 
 ### Foundation
 - [x] Read repo, docs, schema, API, tests
 - [x] Branch `feat/life-continuity`
-- [ ] Prisma schema + migration for life models
-- [ ] Scopes, auth, idempotency, pagination, size-limit helpers
-- [ ] Zod schemas for all life inputs
+- [x] Prisma schema + migration for life models
+- [x] Scopes, auth, idempotency, pagination, size-limit helpers
+- [x] Zod schemas for all life inputs
 
 ### Services (src/lib/life)
-- [ ] Domains (CRUD, reorder, archive, starter suggestions)
-- [ ] Threads (CRUD, domains, history, visibility, curriculum link, proposals)
-- [ ] Goals & milestones (CRUD, observations, revise/abandon history)
-- [ ] Outcomes & evidence (states, dedupe, confirm/verify)
-- [ ] Activities (classification, human/AI involvement)
-- [ ] Life events (approximate dates, planned vs historical)
-- [ ] Reflections (user vs agent, correct/dismiss)
-- [ ] Reviews (structured period summaries; saved reviews)
-- [ ] Timeline
-- [ ] AI usage summary + allocation
-- [ ] Compact agent context with change feed
-- [ ] Batch ingestion
-- [ ] Pending confirmations / change proposals
-- [ ] Export (learning + life)
+- [x] Domains (CRUD, reorder, archive, starter suggestions)
+- [x] Threads (CRUD, domains, history, visibility, curriculum link, proposals)
+- [x] Goals & milestones (CRUD, observations, revise/abandon history)
+- [x] Outcomes & evidence (states, dedupe, confirm/verify)
+- [x] Activities (classification, human/AI involvement)
+- [x] Life events (approximate dates, planned vs historical)
+- [x] Reflections (user vs agent, correct/dismiss)
+- [x] Reviews (structured period summaries; saved reviews)
+- [x] Timeline
+- [x] AI usage summary + allocation
+- [x] Compact agent context with change feed
+- [x] Batch ingestion
+- [x] Pending confirmations / change proposals
+- [x] Export (life data; learning data keeps its existing export path) — see notes
 
 ### Agent API (src/app/api/life)
-- [ ] Routes for every entity with full lifecycle
-- [ ] Backward compatibility of learning endpoints verified
+- [x] Routes for every entity with full lifecycle
+- [x] Backward compatibility of learning endpoints verified
 
 ### UI
-- [ ] Navigation + Overview at `/`, learning dashboard at `/learning`
-- [ ] Threads list (by domain) + thread detail
-- [ ] Outcome ledger
-- [ ] Timeline
-- [ ] Reviews
-- [ ] AI usage (optional module)
-- [ ] Waiting for you (pending agent proposals)
-- [ ] Settings: domains, modules, agent access tokens, privacy, export
-- [ ] Empty, loading and error states; mobile; light/dark; keyboard
+- [x] Navigation + Overview at `/`, learning dashboard at `/learning`
+- [x] Threads list (by domain) + thread detail
+- [x] Outcome ledger
+- [x] Timeline
+- [x] Reviews
+- [x] AI usage (optional module)
+- [x] Waiting for you (pending agent proposals)
+- [x] Settings: domains, modules, agent access tokens, privacy, export
+- [x] Empty, loading and error states; mobile; light/dark; keyboard
 
 ### Docs
-- [ ] docs/API.md life endpoints
-- [ ] docs/HERMES.md multi-agent guide
-- [ ] docs/ARCHITECTURE.md data model + deletion/archival semantics
-- [ ] Agent ingestion examples (docs/examples)
-- [ ] Deployment & migration instructions
-- [ ] README updated
-- [ ] Screenshots with fictional data
-- [ ] Implementation report
+- [x] docs/API.md life endpoints
+- [x] docs/HERMES.md multi-agent guide
+- [x] docs/ARCHITECTURE.md data model + deletion/archival semantics
+- [x] Agent ingestion examples (docs/examples)
+- [x] Deployment & migration instructions
+- [x] README updated
+- [ ] Screenshots with fictional data (spec written in `e2e/screenshots.spec.ts`; not produced, browser download blocked here)
+- [x] Implementation report
 
 ### Spec 20 browser workflows
-- [ ] 1 Create a life domain and thread
-- [ ] 2 Associate an existing learning curriculum
-- [ ] 3 Define an optional goal and milestone
-- [ ] 4 Record an activity
-- [ ] 5 Record an outcome with evidence
-- [ ] 6 Confirm or correct an agent-generated outcome
-- [ ] 7 Add a significant life event
-- [ ] 8 Write a reflection
-- [ ] 9 View weekly summary
-- [ ] 10 Browse historical timeline
-- [ ] 11 Create a scoped agent token
-- [ ] 12 Ingest an outcome through the Agent API
-- [ ] 13 Retry ingestion without duplication
-- [ ] 14 Export and delete personal data
-- [ ] 15 Continue using the original learning functionality
+
+All 15 are written as Playwright tests in `e2e/life.spec.ts` (`npx playwright test --list` shows them).
+They have **not been run in a real browser** yet: this build environment blocks the Chromium
+download. Each was smoke-checked against the built app over HTTP instead (see report below).
+
+- [x] 1 Create a life domain and thread
+- [x] 2 Associate an existing learning curriculum
+- [x] 3 Define an optional goal and milestone
+- [x] 4 Record an activity
+- [x] 5 Record an outcome with evidence
+- [x] 6 Confirm or correct an agent-generated outcome
+- [x] 7 Add a significant life event
+- [x] 8 Write a reflection
+- [x] 9 View weekly summary
+- [x] 10 Browse historical timeline
+- [x] 11 Create a scoped agent token
+- [x] 12 Ingest an outcome through the Agent API
+- [x] 13 Retry ingestion without duplication
+- [x] 14 Export and delete personal data
+- [x] 15 Continue using the original learning functionality
 
 ### Verification
-- [ ] Unit tests for services and helpers
-- [ ] Postgres integration tests for life API
-- [ ] `npm test`, `tsc --noEmit`, `npm run lint`, `npm run build`
-- [ ] Browser screenshots reviewed (desktop + mobile, light + dark)
-- [ ] Security review
-- [ ] Independent design critique
+- [x] Unit tests for services and helpers
+- [x] Postgres integration tests for life API
+- [x] `npm test`, `tsc --noEmit`, `npm run lint`, `npm run build`
+- [ ] Browser screenshots reviewed (desktop + mobile, light + dark) — needs a local run
+- [x] Security review
+- [x] Independent design critique (architecture + UX review; findings fixed in `a721578`)
 
 ## Acceptance criteria (spec section 22) — derived checks
 
@@ -154,4 +159,68 @@ changes without explicit authorization. Work lands on `feat/life-continuity` as 
 
 ## Trade-offs and notes
 
-(Append as work proceeds.)
+- **Browser tests not run here.** The build environment blocks the Playwright Chromium
+  download, so the 15 workflow tests and the screenshot spec are written but unrun. To run
+  them locally: `npx playwright install chromium`, point `E2E_DATABASE_URL` at a disposable
+  database, then `npm run test:e2e` and `npm run test:e2e:screenshots` (see `docs/TESTING.md`).
+- **Query-parameter dates.** Dates in request *bodies* are read in the person's time zone.
+  Query parameters such as `from`, `to` and `since` are read as instants (ISO with offset,
+  or UTC). Open question for the owner: read them in the person's time zone as well?
+- **Default contribution.** A human-created record defaults to contribution `human`; an
+  agent-created one defaults to `unknown`, shown as "Not recorded". Open question: should the
+  human default also be `unknown`?
+- **Export is life-only.** `GET /api/life/export` streams every life table. Learning data is
+  not included in that file.
+- **No integrations shipped.** Ingestion is a generic contract (batch endpoint, dedupe keys,
+  examples in `docs/examples`). No calendar, GitHub, health or chat connector is built or
+  implied; none of them have credentials here.
+- **Migrations.** Both migrations are additive. The baseline migration is guarded so it is a
+  no-op on databases that already have the social tables. `scripts/verify-migrations.sh`
+  checks a fresh database and an existing-schema database. Nothing has been run against a
+  production database.
+- **Deliberate limits** (also in `docs/API.md` → Known gaps): a change note is kept in the
+  audit summary; the Reviews module flag hides the UI but does not gate the API; idempotency
+  keys are per user, not per token; `life:reviews` without `life:read` can save but not list;
+  batch idempotency rows keep the JSON list of created ids until deletion.
+- **Shared values and client modules.** Labels and helpers used by server pages live in plain
+  modules (`shared-labels.ts`, `threads/links.ts`); importing a non-component value from a
+  `"use client"` file crashes a server page at runtime, which a smoke run caught twice.
+- `tsconfig.tsbuildinfo` is tracked by the repo and changes on every type check; it is left
+  as it was on `master`.
+
+## Implementation report
+
+### What was built
+- Data model: domains, threads (with history and an optional curriculum link), goals and
+  milestones with observations, outcomes with evidence and corroborations, activities, life
+  events, reflections, reviews, change proposals, settings, audit (`LifeChange`).
+- Services in `src/lib/life` with owner checks on every reference, visibility filtering for
+  tokens, idempotency, dedupe, optimistic concurrency, keyset change feed and time-zone-aware
+  period summaries.
+- Agent API under `/api/life` (33+ routes) with scopes `life:read`, `life:write`,
+  `life:sensitive`, `life:reviews`; compact `/api/life/context`; batch ingestion; human-only
+  confirm, verify, accept, settings, tokens, export and delete-all.
+- UI: Overview (`/`), Threads, thread detail, Domains, Outcomes, Timeline, Reviews (weekly,
+  monthly, annual), Waiting for you, AI usage (off by default), Settings, Learning
+  (`/learning`, previous dashboard). Streaks and streak copy removed.
+- Docs: README, `docs/API.md`, `docs/HERMES.md`, `docs/ARCHITECTURE.md`, `docs/DEPLOYMENT.md`,
+  `docs/TESTING.md`, `docs/examples/*`.
+
+### Verification results (on this branch)
+| Check | Result |
+| --- | --- |
+| `npx vitest run` with `TEST_DATABASE_URL` | 26 files, 282 tests passed |
+| `npx vitest run` without a database | DB suites skip, unit suites pass |
+| `npx tsc --noEmit` | clean |
+| `npm run lint` | clean |
+| `npm run build` | compiles |
+| `scripts/verify-migrations.sh` | PASS (fresh database and existing schema) |
+| `npx playwright test --list` | 22 tests listed; not run (no browser) |
+| Smoke run of `next start` | every page returns 200 with fictional data; two server/client boundary crashes found and fixed; API idempotent retry, same-origin guard and scopes checked |
+| Security review | 1 high and several medium findings, all fixed in `a721578` |
+| Architecture and UX review | findings incl. change-feed gap, timeline paging, planned events, allocation default, all fixed in `a721578` |
+
+### Risks
+- Browser workflows and visual states (mobile, dark mode) are unverified until the E2E suite
+  runs on a machine with Chromium.
+- Large accounts: lists are capped and paged, but no load test was run.
