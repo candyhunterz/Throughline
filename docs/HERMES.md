@@ -47,14 +47,25 @@ The response is grouped by what kind of knowledge each part is. Treat them diffe
 | `learning` | Curriculums (only with `learning:read`). |
 | `latestReview` | The most recent saved review, truncated. |
 
-Keep `snapshotAt`. On the next run, pass it as `since`:
+To follow changes between runs, use the change feed and keep its cursor:
 
-```bash
-curl -H "Authorization: Bearer $THROUGHLINE_TOKEN" \
-  "https://<throughline-host>/api/life/context?since=2026-12-12T09:00:00.000Z"
-```
+1. The first time, pass the `snapshotAt` of a full read as `since`:
 
-`changesSince.items` lists what changed (entity, action, field names, who) since then, oldest first. It never contains values: fetch the records you care about. If `hasMore` is `true`, poll again with the `createdAt` of the last item. Store the new `snapshotAt` each time.
+   ```bash
+   curl -H "Authorization: Bearer $THROUGHLINE_TOKEN" \
+     "https://<throughline-host>/api/life/context?since=2026-12-12T09:00:00.000Z"
+   ```
+
+2. Store `changesSince.nextCursor`. On every later run, pass it back as `changesCursor` instead of `since`:
+
+   ```bash
+   curl -H "Authorization: Bearer $THROUGHLINE_TOKEN" \
+     "https://<throughline-host>/api/life/context?changesCursor=<nextCursor>"
+   ```
+
+3. If `hasMore` is `true`, call again at once with the new `nextCursor` until it is `false`. A page may come back with few or no `items` while `hasMore` is `true`: those entries were about records you cannot see. Keep following the cursor; do not stop on an empty page.
+
+`changesSince.items` lists what changed (entity, action, field names, who), oldest first. It never contains values: fetch the records you care about. `nextCursor` is opaque and always present; never build one yourself or resume from an item's `createdAt`, since several changes can share one millisecond.
 
 Prefer context over fetching every list. Use the list endpoints and `GET /api/life/threads/:id` when you need one thread in depth.
 
@@ -68,7 +79,7 @@ An outcome is something that came of the person's life or work: a release, a fin
    - `calendar:example.test:event:778`
    - `hermes:conversation:2026-12-11:decision-move`
 2. **Attach evidence** where it exists: a release URL, a document, a benchmark. Evidence is what lets the person mark it *verified* later.
-3. **Set `contribution` honestly**: `human`, `collaborative`, `ai_assisted` or `ai`. The default for agents is `collaborative`.
+3. **Set `contribution` honestly**: `human`, `collaborative`, `ai_assisted` or `ai`. If you leave it out, it is stored as `unknown` ("Not recorded"), never as a guess.
 4. **Mark impact as estimate or projection.** If you estimate `impactValue` (for example hours saved per month), set `impactIsEstimate: true`. If it has not happened yet (expected revenue, future time savings), set `impactIsProjected: true`. Projected values are reported apart from actual ones and never summed with them.
 5. **Send an idempotency key** (`Idempotency-Key` header) so a network retry is safe.
 
@@ -136,7 +147,7 @@ Your observations about the person ("this seems to be their main creative outlet
 
 ## 6. Propose, do not overwrite
 
-Agents may keep routine fields current directly: a thread's `currentFocus`, `notes` and `links`, and a goal's `currentValue`. They may also revise their own unconfirmed claims. Any other change to something the person owns becomes a **proposal** (`202`, `applied: false`) that the person accepts or rejects, unless the person has turned on "agents may update directly" in settings.
+Agents may keep routine fields current directly: a thread's `currentFocus`, a goal's `currentValue`, and a thread's `notes` and `links` while they are still empty (you may fill them in; replacing or clearing what is there becomes a proposal). Goals and domains you create wait for the person's confirmation, and marking a goal `achieved` is a proposal unless the person allows direct updates. Never set an outcome to `dismissed`, and never move one the person confirmed back to `reported` or `planned` (`403`). They may also revise their own unconfirmed claims. Any other change to something the person owns becomes a **proposal** (`202`, `applied: false`) that the person accepts or rejects, unless the person has turned on "agents may update directly" in settings.
 
 - Send `"propose": true` to force a proposal even where a direct edit would be allowed, and a short `reason` that the person will read.
 - Always send `expectedVersion` (or `If-Match`) with the version you read. On `409`, re-read and reconsider rather than retrying blindly.
@@ -193,6 +204,10 @@ Saved agent reviews carry `authorType: "agent"`. You may revise or delete only y
 | `409` | Version moved, idempotency key reused with a different body, or a stale proposal; re-read |
 | `413` | Body too large (256 KB; reviews 512 KB; batch 1 MB) |
 | `500` | Retry later with the same idempotency key |
+
+Evidence (`POST .../evidence`) and goal observations (`POST /goals/:id/observations`) take an idempotency key too; send one, so a retry does not attach the same proof or progress twice.
+
+Dates: send instants with `Z` or an offset. A date-time without an offset is read as wall-clock time in the person's time zone, and a calendar day (`"2026-12-07"`) as noon on that day in their zone.
 
 # Learning module
 

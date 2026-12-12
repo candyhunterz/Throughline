@@ -300,10 +300,11 @@ model LifeSettings {
   id                       String   @id @default(cuid())
   userId                   String   @unique
   aiUsageEnabled           Boolean  @default(false)
-  allocationEnabled        Boolean  @default(true)
-  allocationProduction     Int      @default(70)
-  allocationOptimization   Int      @default(20)
-  allocationExploration    Int      @default(10)
+  /// Off by default with no values: the person turns it on and chooses all three numbers.
+  allocationEnabled        Boolean  @default(false)
+  allocationProduction     Int?
+  allocationOptimization   Int?
+  allocationExploration    Int?
   reviewsEnabled           Boolean  @default(true)
   inactiveThreadDays       Int      @default(45)
   agentsMayDirectlyUpdate  Boolean  @default(false)
@@ -322,8 +323,11 @@ model LifeDomain {
   sortOrder   Int                 @default(0)
   archivedAt  DateTime?
   version     Int                 @default(1)
+  /// "proposed" when an agent added it and the person has not confirmed it yet.
+  confirmation String             @default("confirmed")
   sourceType  String              @default("user")
   sourceLabel String?
+  sourceTokenId String?
   createdAt   DateTime            @default(now())
   updatedAt   DateTime            @updatedAt
   user        User                @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -374,6 +378,7 @@ model LifeThread {
 
   @@unique([userId, externalId])
   @@index([userId, status])
+  @@index([userId, lastMeaningfulAt])
   @@index([curriculumId])
 }
 
@@ -406,6 +411,8 @@ model LifeGoal {
   achievedAt         DateTime?
   sortOrder          Int               @default(0)
   version            Int               @default(1)
+  /// "proposed" when an agent added it and the person has not confirmed it yet.
+  confirmation       String            @default("confirmed")
   sourceType         String            @default("user")
   sourceLabel        String?
   sourceTokenId      String?

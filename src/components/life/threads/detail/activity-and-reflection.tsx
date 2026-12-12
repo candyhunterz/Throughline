@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { createActivityAction, createReflectionAction, deleteActivityAction, deleteReflectionAction } from "@/actions/life";
 import {
@@ -30,6 +30,7 @@ import {
   type ActivityClassification,
   type Visibility,
 } from "@/lib/life/constants";
+import { clearDraft, readDraft, useDiscardGuard, useDraftAutosave } from "@/components/life/writing-guard";
 import { ConfirmDialog } from "../confirm-dialog";
 import { VISIBILITY_HELP } from "../labels";
 import { useLifeAction } from "../use-life-action";
@@ -199,13 +200,52 @@ export function LogActivityDialog({
   );
 }
 
+type ReflectionDraft = { kind: string; body: string; important: boolean };
+
 export function ReflectionForm({ threadId, visibility }: { threadId: string; visibility: Visibility }) {
   const formId = useId();
+  const draftKey = `reflection:${threadId}`;
   const { pending, run } = useLifeAction();
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<string>("observation");
   const [body, setBody] = useState("");
   const [important, setImportant] = useState(false);
+  const openButton = useRef<HTMLButtonElement>(null);
+  const focusOpenButton = useRef(false);
+  const guard = useDiscardGuard(body.trim().length > 0, () => clearDraft(draftKey));
+  useDraftAutosave(open ? draftKey : null, { kind, body, important } satisfies ReflectionDraft, !body.trim());
+
+  // Hand focus back to "Write a reflection" once the form closes.
+  useEffect(() => {
+    if (!open && focusOpenButton.current) {
+      focusOpenButton.current = false;
+      openButton.current?.focus();
+    }
+  }, [open]);
+
+  function reset() {
+    setBody("");
+    setImportant(false);
+    setKind("observation");
+  }
+
+  function startWriting() {
+    const draft = readDraft<ReflectionDraft>(draftKey);
+    if (draft && typeof draft.body === "string") {
+      setBody(draft.body);
+      setKind(REFLECTION_KINDS.includes(draft.kind as (typeof REFLECTION_KINDS)[number]) ? draft.kind : "observation");
+      setImportant(Boolean(draft.important));
+    }
+    setOpen(true);
+  }
+
+  function close() {
+    guard.requestClose(() => {
+      reset();
+      focusOpenButton.current = true;
+      setOpen(false);
+    });
+  }
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -213,9 +253,9 @@ export function ReflectionForm({ threadId, visibility }: { threadId: string; vis
     run(() => createReflectionAction({ body, kind, important, threadId, visibility }), {
       success: "Reflection saved",
       onSuccess: () => {
-        setBody("");
-        setImportant(false);
-        setKind("observation");
+        clearDraft(draftKey);
+        reset();
+        focusOpenButton.current = true;
         setOpen(false);
       },
     });
@@ -223,7 +263,7 @@ export function ReflectionForm({ threadId, visibility }: { threadId: string; vis
 
   if (!open) {
     return (
-      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+      <Button ref={openButton} variant="outline" size="sm" onClick={startWriting}>
         <Plus className="mr-1.5 h-4 w-4" aria-hidden />
         Write a reflection
       </Button>
@@ -232,6 +272,7 @@ export function ReflectionForm({ threadId, visibility }: { threadId: string; vis
 
   return (
     <form onSubmit={submit} className="w-full space-y-3 rounded-lg border bg-card p-4" aria-label="Write a reflection">
+      {guard.dialog}
       <div className="space-y-2">
         <Label htmlFor={`${formId}-kind`}>Kind of reflection</Label>
         <Select value={kind} onValueChange={setKind}>
@@ -254,7 +295,10 @@ export function ReflectionForm({ threadId, visibility }: { threadId: string; vis
           value={body}
           onChange={(event) => setBody(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === "Escape") setOpen(false);
+            if (event.key === "Escape") {
+              event.preventDefault();
+              close();
+            }
             if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) submit(event);
           }}
           placeholder="e.g. I enjoy this most when nobody is watching the clock."
@@ -264,7 +308,7 @@ export function ReflectionForm({ threadId, visibility }: { threadId: string; vis
           aria-describedby={`${formId}-hint`}
         />
         <p id={`${formId}-hint`} className="text-xs text-muted-foreground">
-          Markdown works here. Ctrl+Enter to save.
+          Markdown works here. Ctrl+Enter to save. A draft is kept in this browser until you save.
           {visibility !== "standard" ? ` Saved as ${VISIBILITY_HELP[visibility].label.toLowerCase()}, like this thread.` : ""}
         </p>
       </div>
@@ -278,7 +322,7 @@ export function ReflectionForm({ threadId, visibility }: { threadId: string; vis
         <Button type="submit" size="sm" disabled={pending || !body.trim()}>
           {pending ? "Saving…" : "Save reflection"}
         </Button>
-        <Button type="button" size="sm" variant="ghost" onClick={() => setOpen(false)} disabled={pending}>
+        <Button type="button" size="sm" variant="ghost" onClick={close} disabled={pending}>
           Cancel
         </Button>
       </div>

@@ -231,7 +231,11 @@ All paths below are under `/api/life`. Behaviour described here is taken from `s
 
 - Bodies and responses are JSON. Send `Content-Type: application/json`.
 - Life record ids are cuid strings (20-40 alphanumeric characters). A malformed id is a `400`, not a `404`.
-- Dates in bodies are ISO 8601 strings parsed with JavaScript `Date`, and stored as UTC instants. A date-only string such as `"2026-11-03"` means midnight **UTC**, not midnight in the person's time zone; send a full timestamp with an offset (`"2026-11-03T18:30:00-08:00"`) when the local day matters. Only the `date` query parameter of `/summaries` and `/ai-usage` is read as a calendar day in the person's zone. Period boundaries (weekly, monthly, annual) use the person's time zone, see [Time zones](#time-zones).
+- Dates in bodies are ISO 8601 strings, stored as UTC instants and read like this (see [Dates in bodies](#dates-in-bodies)):
+  - with `Z` or an offset (`"2026-11-03T18:30:00-08:00"`): that instant, as given;
+  - a date-time without an offset (`"2026-11-03T18:30"`): that wall-clock time in the person's time zone;
+  - a calendar day, month or year (`"2026-11-03"`, `"2026-11"`, `"2026"`): **noon** in the person's time zone on that day (the first day of the month or year), so it never slips into a neighbouring day.
+  Anything else, including `"11/03/2026"` or `"2026-02-30"`, is a `400`. Query parameters (`from`, `to`, `since`) are instants; a date-only `from`/`to` there still means midnight UTC. The `date` query parameter of `/summaries` and `/ai-usage` is a calendar day in the person's zone. Period boundaries (weekly, monthly, annual) use the person's time zone, see [Time zones](#time-zones).
 - Optional text fields accept `""`, which is stored as `null`. Strings are trimmed and length-capped.
 - Links (`url`, `links[].url`, `mediaLinks[].url`, `evidenceUrl`) must be `http://` or `https://`.
 - Every record carries `version` (optimistic concurrency) and `source: { type, label }` (provenance). `type` is `"user"` for the person and `"agent"` for an API token.
@@ -250,7 +254,11 @@ How a request is authenticated:
 1. `middleware.ts` lets any `/api/*` request with an `Authorization: Bearer ...` header through to the route. Other `/api/*` requests without a session get `401 UNAUTHENTICATED` from the middleware.
 2. Each route calls `requireUser(request, scope)`. A bearer token is looked up by its SHA-256 hash among non-revoked tokens (unknown or revoked: `401`, "Invalid API token"), checked for the route's scope (missing: `403`) and its `lastUsedAt` is updated. Without a bearer header the Auth.js session is used.
 3. A browser session holds every scope. Business rules then branch on *who* is acting, not on scopes: some actions are reserved for the person whatever scopes a token holds (see [Human-only actions](#human-only-actions)).
-4. Session writes (anything but `GET`, `HEAD`, `OPTIONS`) must be same-origin: a `Sec-Fetch-Site: cross-site` header, or an `Origin` whose host differs from `X-Forwarded-Host`/`Host`, is refused with `403`. Bearer-token requests are not affected.
+4. Session writes (anything but `GET`, `HEAD`, `OPTIONS`) must be same-origin, or they are refused with `403`:
+   - `Sec-Fetch-Site: cross-site` is always refused;
+   - an `Origin` header must equal the app's origin: the origin of `AUTH_URL`, else `NEXTAUTH_URL`, else `NEXT_PUBLIC_APP_URL`; only when none is set is it compared with the request's `Host`. `X-Forwarded-Host` is never trusted, since a client can send it. `Origin: null` is refused;
+   - without an `Origin`, the request must carry `Sec-Fetch-Site: same-origin` (or `none`, a navigation the person typed). A write with neither header is refused.
+   Bearer-token requests are not affected.
 
 Tokens are created and revoked only from a signed-in session (`/api/settings/api-tokens`, documented above). A bearer token calling those routes gets `401`, because they ignore bearer tokens. The raw token is returned once; Throughline stores only its hash.
 
@@ -290,9 +298,11 @@ Threads, outcomes, activities, life events, reflections and reviews carry `visib
 | `sensitive` | yes | no | yes |
 | `private` | yes | no | no |
 
-- A record a token cannot see behaves as if it did not exist: `GET`, `PATCH` and `DELETE` return `404`, and it is left out of lists, context, summaries, timeline, AI usage and `changesSince`.
+- A record a token cannot see behaves as if it did not exist: `GET`, `PATCH` and `DELETE` return `404` (never `403`, which would confirm it exists), and it is left out of lists, context, summaries, timeline, AI usage and `changesSince`.
+- Its id does not leak through other records either: `threadIds`, `outcomeIds` and `activityIds` on a visible record leave out linked records the token cannot see; a thread's `counts` and a domain's counts count only visible records; a reflection whose thread is hidden shows `threadId: null`. A list filter naming a hidden thread (`?threadId=` on `/outcomes`, `/activities`, `/events`, `/reflections`, `/timeline`) is a `404`, as fetching the thread would be.
+- When an agent replaces a record's links (`threadIds`, `outcomeIds`, `activityIds` in a `PATCH`), links to records it cannot see are kept.
 - Goals and goal evidence follow their thread's visibility. Domains have no visibility.
-- Agents may choose a visibility when they create a record (including `private`, after which they can no longer read it). Only the person can *change* the visibility of a thread, outcome, event or reflection (`403` for tokens).
+- Agents may choose a visibility when they create a record (including `private`, after which they can no longer read it). Only the person can *change* the visibility of any record: a token's `PATCH` that includes `visibility` on a thread, outcome, activity, event, reflection or review is a `403`, even on a record the token created, and it never becomes a proposal.
 - Export (`GET /export`) is session-only, so private records never leave through it to a token.
 
 These rules also apply to links, replays and deduplication: a token cannot attach a record to a thread, outcome or activity it cannot see (400), an idempotent replay or a `dedupeKey`/`externalId` match on a record the token can no longer see returns 409 without its contents, and the `changesSince` feed leaves out entries about hidden records and other tokens' proposals.
@@ -305,10 +315,11 @@ These return `403 FORBIDDEN` to any API token, whatever its scopes:
 - `GET /export` and `DELETE /data`
 - `PATCH /settings` (including the time zone)
 - `PATCH /domains/:id`, `DELETE /domains/:id`, `POST /domains/reorder`, `POST /domains/seed` (agents may create a domain)
-- Setting an outcome's status to `confirmed` or `verified` with `PATCH /outcomes/:id`
-- Changing `visibility` on a thread, outcome or event; changing `visibility` or `important` on a reflection
+- Setting an outcome's status to `confirmed`, `verified` or `dismissed` with `PATCH /outcomes/:id`, and moving an outcome the person has confirmed (it has `confirmedAt`) back to `reported` or `planned`
+- Changing `visibility` on any record; changing `important` on a reflection
+- Confirming or dismissing an agent-created goal or domain
 - Editing or deleting the person's own reflections or reviews
-- Adding evidence of kind `user_confirmation`
+- Adding evidence of kind `user_confirmation`, by any path (`POST .../evidence`, `evidence` on `POST /outcomes`, a corroboration, or a batch)
 - Deleting a record that the person created, that the person already confirmed, or that another token created (see each resource)
 
 ## What agents create
@@ -323,9 +334,11 @@ Agent writes never become facts on their own:
 | Reflection | `authorType: "user"` | `authorType: "agent"` (an interpretation); `important` is forced to `false` |
 | Review | `authorType: "user"` | `authorType: "agent"` |
 | Activity | `aiInvolvement` defaults to `none` | `aiInvolvement` defaults to `unknown` |
-| Outcome `contribution` | defaults to `human` | defaults to `collaborative` |
+| Outcome `contribution` | defaults to `human` | defaults to `unknown` ("Not recorded"): an agent that does not say who did the work does not guess |
+| Goal | `confirmation: "confirmed"` | `confirmation: "proposed"` |
+| Domain | `confirmation: "confirmed"` | `confirmation: "proposed"` |
 
-Reported outcomes, proposed threads and events, unreviewed agent reflections and pending proposals appear in the person's review queue (`GET /pending`) until the person resolves them.
+Reported outcomes, proposed threads, events, goals and domains, unreviewed agent reflections and pending proposals appear in the person's review queue (`GET /pending`) until the person resolves them. A dismissed goal or domain is hidden from tokens; a dismissed domain is also archived, and agents cannot link records to it.
 
 ## Errors
 
@@ -378,12 +391,12 @@ Not paginated: `/domains`, `/threads/:id/goals`, `/proposals` (newest 100), `/pe
 
 ## Idempotency
 
-Every create endpoint (`POST /threads`, `/threads/:id/goals`, `/outcomes`, `/activities`, `/events`, `/reflections`, `/reviews`, `/batch`) accepts an idempotency key, either:
+Every create endpoint (`POST /threads`, `/threads/:id/goals`, `/outcomes`, `/activities`, `/events`, `/reflections`, `/reviews`, `/batch`, `/outcomes/:id/evidence`, `/goals/:id/evidence`, `/goals/:id/observations`) accepts an idempotency key, either:
 
 - the `Idempotency-Key` header (at most 200 characters), or
 - `idempotencyKey` in the body (the body value wins if both are sent).
 
-The key is scoped to the user and the endpoint (goal creation is scoped per thread). Throughline stores a SHA-256 hash of the validated request body with the key:
+The key is scoped to the user and the endpoint (goal creation is scoped per thread, evidence per outcome or goal, observations per goal). Throughline stores a SHA-256 hash of the validated request body with the key:
 
 | Retry | Result |
 | --- | --- |
@@ -394,7 +407,9 @@ The key is scoped to the user and the endpoint (goal creation is scoped per thre
 
 The body hash is computed after validation, so key order and surrounding whitespace in strings do not matter; a changed value does. Concurrent requests with the same key race on a unique index and the loser replays the winner's result.
 
-Other endpoints (`PATCH`, `DELETE`, evidence, observations, domain creation) do not take idempotency keys. Use `expectedVersion` to make a `PATCH` safe to retry.
+Other endpoints (`PATCH`, `DELETE`, domain creation) do not take idempotency keys. Use `expectedVersion` to make a `PATCH` safe to retry.
+
+When a record is deleted, the idempotency entries that point at it are deleted with it, so its key no longer answers `409`: a retry with that key creates a new record. Batch entries (`POST /batch`) record a list of results rather than one record and are kept until the person deletes all life data; a replayed batch whose records were deleted still answers with the original ids.
 
 ## Deduplication: `dedupeKey` and `externalId`
 
@@ -423,8 +438,10 @@ An agent's `PATCH` to a thread, goal, outcome or event is decided as follows (`s
 1. A session (the person): applies.
 2. `"propose": true` in the body: always becomes a proposal.
 3. The record is the agent's own unconfirmed claim, created by the **same token** (thread or event still `proposed`, outcome still `planned`/`reported`; for goals, any goal the same token created): applies.
-4. Every changed field is a routine field: applies. Routine fields are `currentFocus`, `notes`, `links` for threads and `currentValue` for goals. Outcomes and events have none.
+4. Every changed field is a routine field: applies. Routine fields are `currentFocus` on threads, `notes` and `links` on threads **only while they are empty** (an agent may fill them in, never replace them), and `currentValue` on goals. Outcomes and events have none.
 5. Otherwise, it applies only if the person enabled `agentsMayDirectlyUpdate` in settings; by default it becomes a proposal.
+
+Two edits are always proposals, whatever the settings: clearing a thread's `notes` (`null` or `""`) or `links` (`[]`). An agent's goal `status: "achieved"` is a proposal unless `agentsMayDirectlyUpdate` is on, even on a goal the same token created. A `visibility` change is never a proposal: it is refused (`403`).
 
 A proposal is answered with `202 Accepted`:
 
@@ -451,6 +468,12 @@ An applied edit is `200` with `"applied": true` and the updated record. Proposal
 Write status codes: `201` new record, `200` replay, deduplication or applied edit, `202` filed as a proposal.
 
 ## Time zones
+
+### Dates in bodies
+
+Body dates are parsed in the person's time zone (`User.timeZone`). An instant with `Z` or an offset is stored as given. A date-time without an offset is that wall-clock time in the person's zone (`"2026-05-11T09:00"` for someone in `America/Los_Angeles` is `2026-05-11T16:00:00.000Z`). A calendar value is noon in the person's zone: `"2026-05-11"` is `2026-05-11T19:00:00.000Z` for the same person, `"2026-05"` is noon on 1 May and `"2026"` noon on 1 January. Noon keeps the record on the right local day in every summary, timeline and calendar, whatever the offset. `POST /reviews` is the exception for `periodStart`: a calendar value there is snapped to the start of that local period (see [Reviews](#reviews)).
+
+### Period boundaries
 
 Weekly (Monday start), monthly and annual boundaries are computed in the person's IANA time zone (`User.timeZone`, default `UTC`) with `Intl`, so they follow daylight-saving changes. A `date=YYYY-MM-DD` parameter means that calendar day in the person's zone; a full ISO timestamp is used as is. Responses that depend on a period include `timeZone`. The person sets it with `PATCH /settings` (`{"timeZone": "America/Vancouver"}`).
 
@@ -503,27 +526,36 @@ The examples below use a fictional person, Ada Example, and `$THROUGHLINE_TOKEN`
 | `windowDays` | 30 | 1-365. How far back historical facts and interpretations reach |
 | `limit` | 20 | 1-100. Maximum items per section |
 | `since` | none | ISO instant. When given, `changesSince` lists audit entries after it |
+| `changesCursor` | none | The `changesSince.nextCursor` of a previous response. Continues the change feed exactly where it stopped; wins over `since`. Opaque: pass it back unchanged. A malformed value is `400` |
 
 Sections, each labelled by what kind of knowledge it holds (the response repeats this in `guide`):
 
 | Section | Contents |
 | --- | --- |
-| `domains` | Non-archived domains |
-| `currentFacts.threads` | Confirmed threads with status `exploring`, `active` or `ongoing`, with up to 10 `openGoals` each (`progress` is a 0-1 ratio only when a numeric target and current value exist, else `null`) |
-| `historicalFacts` | `outcomes` confirmed/verified within the window, `events` confirmed historical within the window, `completedThreads` completed within the window |
+| `domains` | Non-archived domains the person has confirmed |
+| `currentFacts.threads` | Confirmed threads with status `exploring`, `active` or `ongoing`, with up to 10 confirmed `openGoals` each (`progress` is a 0-1 ratio only when a numeric target and current value exist, else `null`). `curriculumId` is included only for sessions and tokens with `learning:read` |
+| `historicalFacts` | `outcomes` confirmed/verified within the window (`threadIds` lists only visible threads), `events` confirmed and in the past within the window (see [Life events](#life-events) for when a plan becomes history), `completedThreads` completed within the window |
 | `userPreferences` | `settings` and `statements`: the person's own active reflections of kind `values`, `motivation` or `decision` |
 | `agentInterpretations` | Active agent-written reflections within the window. Interpretations, not facts |
-| `unconfirmedClaims` | `outcomes` reported and awaiting the person, `threads` and `events` still `proposed`, and `proposals` pending (a token sees only the proposals it filed) |
-| `futurePlans` | Planned `outcomes`, planned `events` and open `goals` with a future target date |
-| `changesSince` | `null` unless `since` was given; otherwise `{ since, hasMore, items, note }` |
+| `unconfirmedClaims` | `outcomes` reported and awaiting the person, `threads`, `events`, `goals` and `domains` still `proposed`, and `proposals` pending (a token sees only the proposals it filed) |
+| `futurePlans` | Planned `outcomes`, `events` that are still plans (start date not yet passed), soonest first, and confirmed open `goals` with a future target date |
+| `changesSince` | `null` unless `since` or `changesCursor` was given; otherwise `{ since, hasMore, nextCursor, items, note }` |
 | `learning` | `activeCurriculums`, `pausedCurriculums`, `summary` from the learning context, only for sessions and tokens with `learning:read`; otherwise `null` |
 | `latestReview` | The most recent visible saved review, body truncated to 2,000 characters |
 
 The response also has `snapshotAt` (the server time the snapshot was taken), `window` and `timeZone`.
 
-`changesSince.items` are audit entries, oldest first: `{ id, entityType, entityId, action, fields, actorType, actorLabel, createdAt }`. They name fields, never values; fetch the record to see current values. Entries about records the token cannot see, and about deleted records (whose audit rows are deleted with them), are not listed. At most `max(limit, 50)` items are returned; `hasMore: true` means there are more.
+`changesSince.items` are audit entries, oldest first (by `createdAt`, then `id`): `{ id, entityType, entityId, action, fields, actorType, actorLabel, createdAt }`. They name fields, never values; fetch the record to see current values. Entries about records the token cannot see, and about deleted records (whose audit rows are deleted with them), are not listed.
 
-Polling: keep `snapshotAt` and pass it as `since` next time. If `hasMore` is `true`, poll again with the `createdAt` of the last item.
+Paging runs over the whole feed, before hidden entries are removed. Each response reads at most `max(limit, 50)` entries; `nextCursor` is the position of the last entry read and `hasMore: true` means more entries follow it. A page can therefore hold fewer items than that, or none, while `hasMore` is `true`: that means every entry on it was about something the token cannot see. Keep going.
+
+Polling:
+
+1. First call: `?since=<an instant>` (for example the `snapshotAt` of a full read).
+2. Every later call: `?changesCursor=<nextCursor>` from the previous response, never `since`. `nextCursor` is always present, even on an empty page, and it never moves backwards.
+3. While `hasMore` is `true`, call again straight away with the new `nextCursor`. When it is `false`, wait for your next polling interval and then call with the latest `nextCursor`.
+
+Do not rebuild a cursor from `createdAt` values: several entries can share one millisecond, and resuming from a timestamp skips or repeats them.
 
 ```bash
 curl -H "Authorization: Bearer $THROUGHLINE_TOKEN" \
@@ -551,15 +583,16 @@ curl -H "Authorization: Bearer $THROUGHLINE_TOKEN" \
   "agentInterpretations": [],
   "unconfirmedClaims": {
     "outcomes": [{ "id": "ckoutcomeexample00000001", "title": "Released v1.2.0", "occurredAt": "2026-12-10T20:00:00.000Z", "sourceLabel": "Hermes", "dedupeKey": "github:acme/example-repo:release:v1.2.0", "corroborations": 0 }],
-    "threads": [], "events": [], "proposals": []
+    "threads": [], "events": [], "goals": [], "domains": [], "proposals": []
   },
   "futurePlans": { "outcomes": [], "events": [], "goals": [] },
   "latestReview": null,
   "changesSince": {
     "since": "2026-12-11T09:00:00.000Z",
     "hasMore": false,
+    "nextCursor": "MjAyNi0xMi0xMVQxODowMjowMC4wMDBafGNrY2hhbmdlZXhhbXBsZTAwMDAwMDAwMQ",
     "items": [{ "id": "ckchangeexample000000001", "entityType": "outcome", "entityId": "ckoutcomeexample00000001", "action": "created", "fields": [], "actorType": "agent", "actorLabel": "Hermes", "createdAt": "2026-12-11T18:02:00.000Z" }],
-    "note": "Field names only. Fetch the record to see current values. Deleted records are not listed."
+    "note": "Field names only. Fetch the record to see current values. Deleted records are not listed. Pass nextCursor back as changesCursor to continue; keep polling with it while hasMore is false."
   },
   "learning": null
 }
@@ -575,9 +608,9 @@ Audit `action` values include `created`, `updated`, `status:<status>`, `proposed
 
 Returns descriptive facts, never scores: `period`, `timeZone`, `start`, `end`, `quiet` (nothing accomplished, no activities, no historical events, no own reflections and no learning minutes) with a gentle `quietNote`, and:
 
-- `outcomes`: `accomplished` (confirmed/verified), `reported`, `planned`
+- `outcomes`: `accomplished` (confirmed/verified), `reported`, `planned`. `contribution` may be `unknown` ("Not recorded") for agent reports
 - `activities`: `count`, `humanMinutes` (sum of known values, `null` if none known), `humanMinutesUnknownCount`, `humanMinutesEstimatedCount`, `byClassification`
-- `events`: `happened`, `planned`
+- `events`: `happened` (in the period and in the past, including a plan whose date has passed), `planned` (still plans)
 - `reflections`: `yours`, `agentInterpretations`
 - `goals`: goal status changes in the period
 - `threads`: `started`, `statusChanges`, `touched` (ids of threads with outcomes, activities or reflections in the period)
@@ -585,8 +618,13 @@ Returns descriptive facts, never scores: `period`, `timeZone`, `start`, `end`, `
 - `savedReviews` overlapping the period
 - `resting.threads`: current confirmed threads with nothing meaningful recorded in `inactiveThreadDays` (setting, default 45)
 - `aiUsage`: the [AI usage](#ai-usage) result for the period when the module is enabled, else `null`
+- `listLimit` (200): every list above holds at most this many items, newest or most relevant first
+- `truncated`: `true` when at least one list was cut at `listLimit`
+- `totals`: the full counts behind the lists, whether or not they were cut: `outcomes { accomplished, reported, planned }`, `events { happened, planned }`, `reflections { yours, agentInterpretations }`, `goals`, `threads { started, statusChanges, touched }`, `savedReviews`. `quiet` is computed from these.
 
-`annual` adds `prompts`: the eight annual review questions (`created`, `learned`, `experienced`, `changed`, `becameImportant`, `stoppedBeingImportant`, `proudOf`, `carryForward`), each with `related` records to help answer it.
+Counts and lists include only records the caller can see; linked `threadIds` leave out hidden threads.
+
+`annual` adds `prompts`: the eight annual review questions (`created`, `learned`, `experienced`, `changed`, `becameImportant`, `stoppedBeingImportant`, `proudOf`, `carryForward`), each with `related` records to help answer it. In an annual summary reflection `body` is an excerpt of at most 500 characters, marked `bodyIsExcerpt: true` when cut; fetch `GET /reflections/:id` for the full text. Its upcoming events are the plans still ahead, soonest first.
 
 ```bash
 curl -H "Authorization: Bearer $THROUGHLINE_TOKEN" \
@@ -610,7 +648,10 @@ curl -H "Authorization: Bearer $THROUGHLINE_TOKEN" \
   "learning": { "minutesLogged": 45, "curriculumsTouched": 1, "topicsCompleted": 2, "topicsCompletedNote": "..." },
   "savedReviews": [],
   "resting": { "threads": [], "note": "..." },
-  "aiUsage": null
+  "aiUsage": null,
+  "listLimit": 200,
+  "truncated": false,
+  "totals": { "outcomes": { "accomplished": 0, "reported": 1, "planned": 0 }, "events": { "happened": 0, "planned": 0 }, "reflections": { "yours": 0, "agentInterpretations": 0 }, "goals": 0, "threads": { "started": 0, "statusChanges": 0, "touched": 1 }, "savedReviews": 0 }
 }
 ```
 
@@ -621,11 +662,11 @@ curl -H "Authorization: Bearer $THROUGHLINE_TOKEN" \
 | Query | Meaning |
 | --- | --- |
 | `year` | 1900-2200, in the person's time zone |
-| `domainId`, `threadId` | Filter |
+| `domainId`, `threadId` | Filter. A `threadId` the caller cannot see is `404` |
 | `kind` | Comma-separated or repeated: `outcome`, `event`, `thread_started`, `thread_status`, `goal`, `reflection` (default all) |
 | `eventType` | Life event type filter |
-| `includeFuture` | `true` to include planned events (historical only by default). Planned outcomes are always included and flagged `future`. |
-| `limit`, `cursor` | 1-100 (default 50); opaque cursor |
+| `includeFuture` | `true` to include events that are still plans (past events only by default). A planned event whose start date has passed is history and always included, with `future: false`. Planned outcomes are always included and flagged `future`. |
+| `limit`, `cursor` | 1-100 (default 50); opaque cursor. Paging is exact even when many items share one date; a malformed cursor is `400` |
 
 Items, newest first: `{ id, kind, title, date, endDate, datePrecision, status, subtype, threadIds, domainIds, future, source }`. `outcome` items exclude dismissed outcomes; `thread_status` items are changes to `completed`, `paused`, `archived`, `active` or `ongoing`; `goal` items are achieved goals; `reflection` items are active reflections the person marked important (title truncated to 140 characters).
 
@@ -646,7 +687,7 @@ Items, newest first: `{ id, kind, title, date, endDate, datePrecision, status, s
 Counts activities in range that have AI involvement other than `none`, or a classification other than `unclassified`, and outcomes in range whose `contribution` is `collaborative`, `ai_assisted` or `ai`. It answers whether or not the AI usage module is enabled; `enabled` says which.
 
 - `byClassification`: per `production`, `optimization`, `exploration`, `enjoyment`, `unclassified`: `activities`, `humanMinutes`, `humanMinutesUnknownCount`, `humanMinutesEstimatedCount`, `aiRuntimeMinutes`, `agentRuns`, `tokens`. Each is a separate measure, never added together; a sum of no known values is `null` (unknown), not `0`.
-- `allocation` (when enabled in settings): the person's `described` preference (default 70/20/10), the `actual` split `byActivityCount` and `byHumanMinutes` (the latter only when every classified activity has human minutes), and `excluded` counts. Enjoyment is never part of the allocation.
+- `allocation` (when the person has turned it on in settings and set all three percentages, else `null`; it is off and empty by default): the person's `described` preference, the `actual` split `byActivityCount` and `byHumanMinutes` (the latter only when every classified activity has human minutes), and `excluded` counts. Enjoyment is never part of the allocation.
 - `outcomes`: `total`, `confirmed`, `reported`, `planned`, and `impact` grouped by kind and unit, with `actual` and `projected` totals kept apart and `estimated` set if any value was an estimate.
 
 ### Review queue
@@ -655,27 +696,31 @@ Counts activities in range that have AI involvement other than `none`, or a clas
 
 ```json
 {
-  "counts": { "outcomes": 1, "threads": 0, "events": 0, "interpretations": 1, "proposals": 1, "total": 3 },
+  "counts": { "outcomes": 1, "threads": 0, "events": 0, "interpretations": 1, "proposals": 1, "goals": 0, "domains": 0, "total": 3 },
   "outcomes": [{ "id": "ckoutcomeexample00000001", "title": "Released v1.2.0", "description": null, "category": "software", "occurredAt": "2026-12-10T20:00:00.000Z", "contribution": "ai_assisted", "sourceLabel": "Hermes", "corroborations": 1, "createdAt": "2026-12-10T20:05:00.000Z", "evidenceCount": 1 }],
   "threads": [],
   "events": [],
   "interpretations": [{ "id": "ckreflectionexample00001", "body": "...", "kind": "observation", "threadId": null, "sourceLabel": "Hermes", "createdAt": "2026-12-11T08:00:00.000Z" }],
-  "proposals": [{ "id": "ckproposalexample00000001", "entityType": "thread", "...": "..." }]
+  "proposals": [{ "id": "ckproposalexample00000001", "entityType": "thread", "...": "..." }],
+  "goals": [],
+  "domains": []
 }
+
+`goals` are agent-created goals (on threads the caller can see) and `domains` agent-created domains, still `proposed`. Event `timeframe` is the effective one (see [Life events](#life-events)); an interpretation's `threadId` is `null` when its thread is hidden from the caller.
 ```
 
 `POST /api/life/pending/resolve` (session only; tokens `403`)
 
 | Field | Values |
 | --- | --- |
-| `entityType` | `outcome`, `thread`, `event`, `reflection`, `proposal` |
+| `entityType` | `outcome`, `thread`, `event`, `goal`, `domain`, `reflection`, `proposal` |
 | `id` | Record or proposal id |
-| `action` | outcome: `confirm`, `verify`, `dismiss`; thread/event: `confirm`, `dismiss`; reflection: `confirm`, `correct`, `dismiss`; proposal: `accept`, `reject` |
+| `action` | outcome: `confirm`, `verify`, `dismiss`; thread/event/goal/domain: `confirm`, `dismiss`; reflection: `confirm`, `correct`, `dismiss`; proposal: `accept`, `reject` |
 | `correction` | For `correct` on a reflection: the person's own words (≤20,000) |
 
 - `verify` needs at least one piece of evidence on the outcome (`400` otherwise).
 - Confirming a reflection sets `reviewedAt`; it stays an agent interpretation. Correcting saves the person's words as a new `user` reflection that `supersedes` the interpretation, which becomes `superseded`. Dismissing sets `status: "dismissed"`.
-- Thread and event `confirm`/`dismiss` set `confirmation`.
+- Thread, event, goal and domain `confirm`/`dismiss` set `confirmation`. Dismissing a domain also archives it.
 
 ```json
 { "entityType": "outcome", "id": "ckoutcomeexample00000001", "action": "confirm" }
@@ -721,9 +766,9 @@ All-or-nothing: the batch runs in one transaction; if any item fails validation 
 
 ### Export and deletion
 
-`GET /api/life/export` (session only; tokens `403`) downloads every life record as JSON (`format: "throughline-life-export"`, `version: 1`), including private records, proposals and the audit `history`. Internal token ids are removed; provenance labels stay. Learning data is not part of this export (the existing learning export in Settings covers it).
+`GET /api/life/export` (session only; tokens `403`) downloads every life record as JSON (`format: "throughline-life-export"`, `version: 1`), including private records, proposals and the audit `history`. Internal token ids are removed; provenance labels stay. Learning data is not part of this export (the existing learning export in Settings covers it). The response is streamed: the server reads each table a page at a time (500 rows) and writes it as it goes, so a large account never sits in memory whole. The JSON is the same as before, pretty-printed with two-space indentation.
 
-`DELETE /api/life/data` (session only) with body `{"confirm": "delete my life data"}` (case-insensitive) permanently deletes every life record, all life audit rows, proposals, life settings and the life idempotency records, and returns per-table `counts`. Learning data and the account are untouched.
+`DELETE /api/life/data` (session only) with body `{"confirm": "delete my life data"}` (case-insensitive) permanently deletes every life record, all life audit rows, proposals, life settings and the life idempotency records, and returns per-table `counts`. Learning data and the account are untouched. It works through each table in batches of 1,000 rows, each committed on its own, with the settings row last. If it is interrupted (a timeout, a closed tab), call it again: it deletes whatever is left and ends with nothing.
 
 ### Settings
 
@@ -734,7 +779,7 @@ All-or-nothing: the batch runs in one transaction; if any item fails validation 
   "settings": {
     "timeZone": "America/Vancouver",
     "modules": { "aiUsage": false, "reviews": true },
-    "aiAllocation": { "enabled": true, "production": 70, "optimization": 20, "exploration": 10, "note": "..." },
+    "aiAllocation": { "enabled": false, "production": null, "optimization": null, "exploration": null, "note": "..." },
     "inactiveThreadDays": 45,
     "agentsMayDirectlyUpdate": false,
     "updatedAt": "2026-12-12T09:00:00.000Z"
@@ -742,14 +787,18 @@ All-or-nothing: the batch runs in one transaction; if any item fails validation 
 }
 ```
 
-`PATCH /api/life/settings` (session only): `aiUsageEnabled`, `allocationEnabled`, `allocationProduction`, `allocationOptimization`, `allocationExploration` (integers 0-100 that must add up to 100 after the change), `reviewsEnabled`, `inactiveThreadDays` (7-3650), `agentsMayDirectlyUpdate`, `timeZone` (an IANA name `Intl` accepts). At least one field. `reviewsEnabled` is a UI preference; the API does not block reviews when it is off.
+`PATCH /api/life/settings` (session only): `aiUsageEnabled`, `allocationEnabled`, `allocationProduction`, `allocationOptimization`, `allocationExploration` (integers 0-100, or `null` to clear), `reviewsEnabled`, `inactiveThreadDays` (7-3650), `agentsMayDirectlyUpdate`, `timeZone` (an IANA name `Intl` accepts). At least one field. `reviewsEnabled` is a UI preference; the API does not block reviews when it is off.
+
+The AI allocation is off and empty by default (`enabled: false`, all three percentages `null`): Throughline does not suggest a split. After the change the three percentages must be either all `null` or all set and adding up to 100, and `allocationEnabled: true` needs all three set (`400` otherwise). Turning it off keeps the numbers.
+
+The settings row is created the first time it is read; concurrent first reads create one row.
 
 ### Domains
 
 Domains are the person's own frame for their life (for example "Health & fitness"). They have no scores.
 
 - `GET /domains?includeArchived=true` → `{ "items": [domain with counts { threads, outcomes }] }`
-- `POST /domains` (agents allowed): `name` (≤80, required, unique case-insensitively among non-archived domains, else `409`), `description` (≤500), `color` (`#RRGGBB`, default `#14b8a6`), `icon` (≤16), `sortOrder`. At most 100 domains. `201 { "domain": {...} }`
+- `POST /domains` (agents allowed): `name` (≤80, required, unique case-insensitively among non-archived domains, else `409`), `description` (≤500), `color` (`#RRGGBB`, default `#14b8a6`), `icon` (≤16), `sortOrder`. At most 100 domains. `201 { "domain": {...} }`. Every domain has `confirmation`: a token's new domain is `proposed` and waits in the review queue; tokens never see dismissed domains. Counts in the list are of records the caller can see.
 - `GET /domains/:id` → `{ "domain": {...} }`
 - `PATCH /domains/:id` (session only): the same fields plus `archived` (boolean) and `expectedVersion`
 - `DELETE /domains/:id` (session only): removes the domain; threads, outcomes and events keep existing without the tag
@@ -798,7 +847,7 @@ curl -X POST http://localhost:3000/api/life/threads \
     "id": "ckthreadexample000000001", "title": "Ship the tide-pool sketchbook app", "description": null,
     "type": "project", "status": "active", "motivation": null, "significance": null, "desiredOutcomes": null,
     "currentFocus": "Offline sync", "targetDate": null, "notes": null, "links": [], "visibility": "standard",
-    "priority": false, "confirmation": "proposed", "domainIds": [], "curriculum": null,
+    "priority": false, "confirmation": "proposed", "domainIds": [], "curriculumId": null, "curriculum": null,
     "externalId": "hermes:thread:sketchbook", "version": 1, "source": { "type": "agent", "label": "Hermes" },
     "statusChangedAt": "2026-12-12T09:00:00.000Z", "lastMeaningfulAt": null, "archivedAt": null,
     "createdAt": "2026-12-12T09:00:00.000Z", "updatedAt": "2026-12-12T09:00:00.000Z",
@@ -807,6 +856,8 @@ curl -X POST http://localhost:3000/api/life/threads \
   "created": true, "deduplicated": false, "replayed": false
 }
 ```
+
+`curriculumId` is always returned; the `curriculum` details (`id`, `name`, `status`) only to sessions and tokens with `learning:read` (otherwise `null`). `counts` count only records the caller can see.
 
 `GET /threads/:id` → `{ thread, goals, outcomes, activities, events, reflections, history }`: the thread, its goals, up to 50 of each related record (summaries), active reflections, and up to 50 audit entries for the thread.
 
@@ -821,21 +872,21 @@ curl -X PATCH http://localhost:3000/api/life/threads/ckthreadexample000000001 \
 
 `200 { "applied": true, "thread": {...} }` (routine field), or `202 { "applied": false, "proposal": {...} }` for important fields.
 
-`DELETE /threads/:id` → `{ "id": "...", "deleted": true }`. Tokens may delete only threads they created that are still `proposed`. Deleting a thread deletes its goals and their observations and evidence, and its links to outcomes, activities and events (those records stay); reflections keep existing with `threadId` set to `null`.
+`DELETE /threads/:id` → `{ "id": "...", "deleted": true }`. Tokens may delete only threads they created that are still `proposed`. Deleting a thread deletes its goals and their observations and evidence, and its links to outcomes, activities and events (those records stay); reflections keep existing with `threadId` set to `null`. The audit rows and idempotency entries of the thread, its goals, their evidence and observations, and its proposals are deleted too.
 
 ### Goals and milestones
 
 `GET /threads/:id/goals` → `{ "items": [goal] }`. `GET /goals/:id` → `{ "goal": {...} }`.
 
-`POST /threads/:id/goals`: `kind` (`goal` default, `milestone`), `title` (≤200, required), `successDescription` (≤2,000), `targetValue`, `baselineValue`, `currentValue` (numbers or `null`), `unit` (≤40), `targetDate`, `sortOrder`, `idempotencyKey`, `sourceLabel`. `201 { goal, created, replayed }`.
+`POST /threads/:id/goals`: `kind` (`goal` default, `milestone`), `title` (≤200, required), `successDescription` (≤2,000), `targetValue`, `baselineValue`, `currentValue` (numbers or `null`), `unit` (≤40), `targetDate`, `sortOrder`, `idempotencyKey`, `sourceLabel`. `201 { goal, created, replayed }`. A goal has `confirmation`: a token's new goal is `proposed` until the person confirms it in the review queue; tokens do not see dismissed goals.
 
 A goal reports `measurable: true` and a `progress` ratio (0-1) only with a numeric target and a current value; qualitative goals report `progress: null`.
 
-`PATCH /goals/:id`: the create fields (except `idempotencyKey`, `sourceLabel`) plus `status` (`open`, `achieved`, `revised`, `paused`, `let_go`; there is no "failed"), `statusNote` (≤1,000), `expectedVersion`, `propose`, `reason`. `achieved` sets `achievedAt`. For agents, `currentValue` alone applies directly; other changes to a goal the token did not create become proposals.
+`PATCH /goals/:id`: the create fields (except `idempotencyKey`, `sourceLabel`) plus `status` (`open`, `achieved`, `revised`, `paused`, `let_go`; there is no "failed"), `statusNote` (≤1,000), `expectedVersion`, `propose`, `reason`. `achieved` sets `achievedAt`. For agents, `currentValue` alone applies directly; other changes to a goal the token did not create become proposals. An agent's `status: "achieved"` is a proposal even on its own goal, unless the person turned on `agentsMayDirectlyUpdate`.
 
-`POST /goals/:id/observations`: `value`, `note` (≤1,000), `isEstimate`, `observedAt`, `sourceLabel`. The latest observation with a value becomes the goal's `currentValue`. `201 { "goal": {...} }`.
+`POST /goals/:id/observations`: `value`, `note` (≤1,000), `isEstimate`, `observedAt`, `sourceLabel`, `idempotencyKey` (or the `Idempotency-Key` header). The latest observation with a value becomes the goal's `currentValue`. `201 { goal, created: true, replayed: false }`; a retry with the same key and body is `200` with `replayed: true` and records nothing new.
 
-`POST /goals/:id/evidence`: same body as outcome evidence. `201 { "evidence": {...} }`.
+`POST /goals/:id/evidence`: same body as outcome evidence, plus `idempotencyKey`. `201 { evidence, created, replayed }` (`200` on a replay).
 
 `DELETE /goals/:id`: tokens may delete only goals they created.
 
@@ -856,7 +907,7 @@ An outcome is a meaningful result: something made, learned, decided, reached or 
 | `description` | ≤4,000 |
 | `category` | `creative_work`, `software`, `skill`, `professional`, `financial`, `personal_milestone` (default), `experience`, `capability`, `decision`, `time_reclaimed`, `problem_solved` |
 | `status` | see [What agents create](#what-agents-create) |
-| `contribution` | `human`, `collaborative`, `ai_assisted`, `ai` |
+| `contribution` | `human`, `collaborative`, `ai_assisted`, `ai`, `unknown` (shown as "Not recorded"; the default for agents) |
 | `significance` | ≤2,000 |
 | `reflection` | ≤4,000 |
 | `impactKind` | `project_delivered`, `reusable_asset`, `skill_acquired`, `workflow_automated`, `recurring_time_saved`, `opportunity_created`, `revenue_earned`, `ip_produced`, `other` |
@@ -909,11 +960,11 @@ A later report with the same `dedupeKey` (without the same idempotency key) retu
 
 `GET /outcomes/:id` → `{ "outcome": {...} }`.
 
-`PATCH /outcomes/:id`: create fields except `dedupeKey`, `externalId`, `sourceLabel`, `idempotencyKey`, `evidence`, plus `expectedVersion`, `propose`, `reason`. `threadIds`, `domainIds`, `activityIds` replace the whole set. Tokens may not set `status` to `confirmed`/`verified` or change `visibility` (`403`). `verified` requires evidence. Becoming confirmed sets `confirmedAt` and marks linked threads as meaningfully touched.
+`PATCH /outcomes/:id`: create fields except `dedupeKey`, `externalId`, `sourceLabel`, `idempotencyKey`, `evidence`, plus `expectedVersion`, `propose`, `reason`. `threadIds`, `domainIds`, `activityIds` replace the whole set. Tokens may not set `status` to `confirmed`, `verified` or `dismissed`, move an outcome the person has confirmed back to `reported` or `planned`, or change `visibility` (`403`). `verified` requires evidence. Becoming confirmed sets `confirmedAt` and marks linked threads as meaningfully touched.
 
 `DELETE /outcomes/:id`: tokens may delete only outcomes they created that are still `planned` or `reported`. Its evidence is deleted with it.
 
-`POST /outcomes/:id/evidence` → `201 { "evidence": {...} }`. `DELETE /evidence/:id`: tokens may remove only evidence they added. When a `verified` outcome loses its last evidence it returns to `confirmed`.
+`POST /outcomes/:id/evidence` (body: an evidence object plus `idempotencyKey`, or the `Idempotency-Key` header) → `201 { evidence, created, replayed }`; a retry with the same key and body is `200` with `replayed: true`. `DELETE /evidence/:id`: evidence on an outcome or goal the caller cannot see is `404`; tokens may remove only evidence they added. When a `verified` outcome loses its last evidence it returns to `confirmed`.
 
 ### Activities
 
@@ -946,6 +997,8 @@ Significant happenings: travel, relationships, moves, career changes, discoverie
 
 `GET /events`: `timeframe` (`historical`, `planned`), `eventType`, `threadId`, `domainId`, `from`, `to` (by `startDate`), `limit`, `cursor`. Dismissed events are never listed.
 
+**When a plan becomes history.** One rule everywhere: an event is a plan only while its stored `timeframe` is `planned` **and** its `startDate` has not passed. Every response reports the effective `timeframe`, so a planned event whose date is now behind us reads as `historical` in `GET /events`, `GET /events/:id`, `?timeframe=` filters, the timeline (`future: false`), summaries (`events.happened`), context (`historicalFacts.events`, not `futurePlans`) and the review queue. Lists of upcoming events are ordered soonest first. The stored `timeframe` is derived from `startDate` on create and again whenever a `PATCH` changes `startDate` without setting `timeframe`.
+
 `POST /events` body: `title` (≤200, required), `startDate` (required), `endDate` (not before `startDate`), `datePrecision` (`day`, `month`, `year`, `approximate`), `timeframe` (default `planned` if `startDate` is in the future, else `historical`), `eventType` (`travel`, `relationship`, `move`, `career`, `discovery`, `first`, `purchase`, `memory` default, `transition`, `other`), `description` (≤4,000), `location` (≤200), `people` (up to 30 names ≤120), `mediaLinks` (up to 30 `{label, url}`), `reflection` (≤4,000), `visibility`, `threadIds`, `domainIds`, `dedupeKey`, `externalId`, `sourceLabel`, `idempotencyKey`.
 
 ```json
@@ -976,7 +1029,7 @@ Saved weekly, monthly or annual reviews, written by the person or by an agent. T
 
 `POST /reviews` (`life:reviews`, 512 KB): `period` (required), `periodStart` (required), `periodEnd` (default: the end of the period containing `periodStart`, in the person's time zone; must be after `periodStart`), `title` (≤200), `body` (≤50,000, required), `answers` (object of up to 60-character keys to ≤10,000-character strings, for example the annual prompt keys), `visibility`, `idempotencyKey`, `sourceLabel`.
 
-`periodStart` may be an exact instant (for example the `start` returned by `GET /summaries/:period`) or a date such as `"2026-12-07"`. A date is read as that calendar day in the person's time zone, and `periodStart` is snapped to the start of the local period that contains it.
+`periodStart` may be an exact instant (for example the `start` returned by `GET /summaries/:period`) or a calendar value such as `"2026-12-07"`, `"2026-12"` or `"2026"`. A calendar value is read as that day in the person's time zone, and `periodStart` is snapped to the start of the local period that contains it. An instant is kept as given.
 
 ```bash
 curl -X POST http://localhost:3000/api/life/reviews \
@@ -985,7 +1038,7 @@ curl -X POST http://localhost:3000/api/life/reviews \
   -d '{"period":"weekly","periodStart":"2026-12-07T08:00:00.000Z","periodEnd":"2026-12-14T08:00:00.000Z","title":"A steady week","body":"You shipped v1.2.0 and spent two calm evenings on sync. Nothing needs catching up."}'
 ```
 
-`201 { review, created, replayed }` with `authorType: "agent"`. `PATCH /reviews/:id` (`life:reviews`): `title`, `body`, `answers`, `visibility`, `expectedVersion`; tokens may revise only reviews they wrote, and only the person may change `visibility`. `DELETE /reviews/:id` (`life:reviews`): tokens only their own.
+`201 { review, created, replayed }` with `authorType: "agent"`. `PATCH /reviews/:id` (`life:reviews`): `title`, `body`, `answers`, `visibility`, `expectedVersion`; tokens may revise only reviews they wrote, and only the person may change `visibility`. `DELETE /reviews/:id` (`life:reviews`): tokens only their own. A review the token cannot see (for example a `sensitive` review and no `life:sensitive`) is `404` for `PATCH` and `DELETE`.
 
 ## Known gaps
 

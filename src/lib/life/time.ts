@@ -128,3 +128,63 @@ export function zonedDayKey(date: Date, timeZone: string) {
 export function zonedYear(date: Date, timeZone: string) {
   return wallClock(date, timeZone).year;
 }
+
+/* --------------------------------------------------- dates sent by clients */
+
+const ABSOLUTE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:?\d{2})$/i;
+const LOCAL_DATE_TIME = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?$/i;
+const LOCAL_DAY = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/;
+
+export type LifeDateKind = "instant" | "local_datetime" | "calendar";
+
+function validCalendar(year: number, month: number, day: number) {
+  const check = new Date(Date.UTC(year, month - 1, day));
+  return check.getUTCFullYear() === year && check.getUTCMonth() === month - 1 && check.getUTCDate() === day;
+}
+
+/**
+ * Reads an ISO 8601 date sent by a client.
+ *
+ * - With `Z` or an offset (`2026-11-03T18:30:00-08:00`): that instant.
+ * - Without an offset (`2026-11-03T18:30`): that wall-clock time in `timeZone`.
+ * - A calendar value (`2026-11-03`, `2026-11` or `2026`): noon on that day (the 1st of
+ *   the month, or 1 January) in `timeZone`. Noon keeps the record on the right local day
+ *   across DST changes, like the web app's date inputs.
+ *
+ * With no `timeZone` (code that has not looked up the person's zone), offset-less values
+ * fall back to JavaScript's own reading. Returns null for anything that is not ISO 8601.
+ */
+export function parseLifeDate(value: string, timeZone: string | null): { date: Date; kind: LifeDateKind } | null {
+  const text = value.trim();
+  if (ABSOLUTE.test(text)) {
+    // "-0800" and "-08:00" are both ISO 8601; JavaScript only promises to read the second.
+    const date = new Date(text.replace(/([+-]\d{2})(\d{2})$/, "$1:$2"));
+    return Number.isNaN(date.getTime()) ? null : { date, kind: "instant" };
+  }
+  const local = LOCAL_DATE_TIME.exec(text);
+  if (local) {
+    const [year, month, day, hour, minute] = local.slice(1, 6).map(Number);
+    const second = Number(local[6] ?? 0);
+    const millis = Number((local[7] ?? "0").slice(0, 3).padEnd(3, "0"));
+    if (!validCalendar(year, month, day) || hour > 23 || minute > 59 || second > 59) return null;
+    if (!timeZone) {
+      const date = new Date(text);
+      return Number.isNaN(date.getTime()) ? null : { date, kind: "local_datetime" };
+    }
+    const base = zonedTimeToUtc(year, month, day, timeZone, hour, minute);
+    return { date: new Date(base.getTime() + second * 1000 + millis), kind: "local_datetime" };
+  }
+  const calendar = LOCAL_DAY.exec(text);
+  if (calendar) {
+    const year = Number(calendar[1]);
+    const month = Number(calendar[2] ?? 1);
+    const day = Number(calendar[3] ?? 1);
+    if (!validCalendar(year, month, day)) return null;
+    if (!timeZone) {
+      const date = new Date(text);
+      return Number.isNaN(date.getTime()) ? null : { date, kind: "calendar" };
+    }
+    return { date: zonedTimeToUtc(year, month, day, timeZone, 12), kind: "calendar" };
+  }
+  return null;
+}

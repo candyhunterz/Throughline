@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, Image as ImageIcon, MapPin, Pencil, Trash2, Users, X } from "lucide-react";
 import { toast } from "sonner";
+import { friendlyError } from "@/components/life/friendly-error";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -17,6 +18,7 @@ import { SourceBadge, VisibilityBadge } from "@/components/life/badges";
 import { ExternalLink, SafeMarkdown } from "@/components/life/safe-markdown";
 import { formatDateRange } from "@/components/life/format";
 import { normalizeLinks, type DomainOption, type EventItem, type ThreadOption } from "@/components/life/outcomes/types";
+import { useDiscardGuard, useReturnFocus } from "@/components/life/writing-guard";
 import { EventForm } from "./event-form";
 
 export function toEventItem(value: unknown): EventItem {
@@ -40,6 +42,15 @@ export function EventDetailSheet({ event, open, onOpenChange, onChange, threads,
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [isPending, startTransition] = useTransition();
   const editing = event !== null && editingId === event.id;
+  const [dirty, setDirty] = useState(false);
+  const guard = useDiscardGuard(editing && dirty);
+  const returnFocus = useReturnFocus();
+  const deleteFocus = useReturnFocus();
+
+  function stopEditing() {
+    setEditingId(null);
+    setDirty(false);
+  }
   const threadById = new Map(threads.map((thread) => [thread.id, thread]));
   const domainById = new Map(domains.map((domain) => [domain.id, domain]));
 
@@ -52,7 +63,7 @@ export function EventDetailSheet({ event, open, onOpenChange, onChange, threads,
   function resolve(id: string, action: "confirm" | "dismiss") {
     startTransition(async () => {
       const result = await resolvePendingAction({ entityType: "event", id, action });
-      if (!result.ok) return void toast.error(result.error);
+      if (!result.ok) return void toast.error(friendlyError(result.error));
       toast.success(action === "confirm" ? "Kept on your timeline" : "Dismissed");
       if (action === "dismiss") {
         onChange(id, null);
@@ -65,7 +76,7 @@ export function EventDetailSheet({ event, open, onOpenChange, onChange, threads,
   function remove(id: string) {
     startTransition(async () => {
       const result = await deleteEventAction(id);
-      if (!result.ok) return void toast.error(result.error);
+      if (!result.ok) return void toast.error(friendlyError(result.error));
       toast.success("Event deleted");
       setConfirmDelete(false);
       onChange(id, null);
@@ -78,11 +89,15 @@ export function EventDetailSheet({ event, open, onOpenChange, onChange, threads,
     <Sheet
       open={open}
       onOpenChange={(next) => {
-        if (!next) setEditingId(null);
-        onOpenChange(next);
+        if (next) return onOpenChange(true);
+        guard.requestClose(() => {
+          stopEditing();
+          onOpenChange(false);
+        });
       }}
     >
-      <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
+      <SheetContent className="w-full overflow-y-auto sm:max-w-xl" {...returnFocus}>
+        {guard.dialog}
         {!event ? (
           <SheetHeader>
             <SheetTitle>Life event</SheetTitle>
@@ -91,7 +106,7 @@ export function EventDetailSheet({ event, open, onOpenChange, onChange, threads,
         ) : (
           <>
             <SheetHeader className="pr-10">
-              <SheetTitle className="font-mono text-lg leading-snug">{editing ? "Edit event" : event.title}</SheetTitle>
+              <SheetTitle className="font-mono text-lg leading-snug [overflow-wrap:anywhere]">{editing ? "Edit event" : event.title}</SheetTitle>
               <SheetDescription>
                 {editing
                   ? "Dates can stay approximate."
@@ -105,9 +120,10 @@ export function EventDetailSheet({ event, open, onOpenChange, onChange, threads,
                   threads={threads}
                   domains={domains}
                   timeZone={timeZone}
-                  onCancel={() => setEditingId(null)}
+                  onDirtyChange={setDirty}
+                  onCancel={() => guard.requestClose(stopEditing)}
                   onDone={async () => {
-                    setEditingId(null);
+                    stopEditing();
                     await refresh(event.id);
                   }}
                 />
@@ -178,7 +194,7 @@ export function EventDetailSheet({ event, open, onOpenChange, onChange, threads,
                         {event.mediaLinks.map((link, index) => (
                           <li key={`${link.url}-${index}`} className="flex items-center gap-2">
                             <ImageIcon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
-                            <ExternalLink href={link.url} className="break-all">
+                            <ExternalLink href={link.url} className="[overflow-wrap:anywhere]">
                               {link.label}
                             </ExternalLink>
                           </li>
@@ -223,7 +239,7 @@ export function EventDetailSheet({ event, open, onOpenChange, onChange, threads,
                   </div>
 
                   <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
-                    <DialogContent>
+                    <DialogContent {...deleteFocus}>
                       <DialogHeader>
                         <DialogTitle>Delete this event?</DialogTitle>
                         <DialogDescription>

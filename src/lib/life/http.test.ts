@@ -52,21 +52,55 @@ describe("assertSameOrigin", () => {
     );
   });
 
-  it("allows a same-origin write and a write without an Origin header", () => {
+  it("allows a same-origin write when no app URL is configured", () => {
+    vi.stubEnv("AUTH_URL", "");
+    vi.stubEnv("NEXTAUTH_URL", "");
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "");
     expect(() => assertSameOrigin(request("POST", { origin: "http://localhost:3000", host: "localhost:3000" }))).not.toThrow();
     expect(() => assertSameOrigin(request("PATCH", { "sec-fetch-site": "same-origin" }))).not.toThrow();
-    expect(() => assertSameOrigin(request("POST"))).not.toThrow();
+    expect(() => assertSameOrigin(request("POST", { "sec-fetch-site": "none" }))).not.toThrow();
+    vi.unstubAllEnvs();
   });
 
-  it("prefers the forwarded host behind a proxy", () => {
-    expect(() =>
-      assertSameOrigin(
-        request("POST", { origin: "https://throughline.example", host: "internal:3000", "x-forwarded-host": "throughline.example" }),
-      ),
-    ).not.toThrow();
-    expect(() =>
-      assertSameOrigin(request("POST", { origin: "https://evil.example", host: "internal:3000", "x-forwarded-host": "throughline.example" })),
-    ).toThrow(expect.objectContaining({ status: 403 }));
+  it("refuses a write with neither an Origin nor a same-origin Sec-Fetch-Site", () => {
+    expect(() => assertSameOrigin(request("POST"))).toThrow(expect.objectContaining({ status: 403 }));
+    expect(() => assertSameOrigin(request("DELETE", { "sec-fetch-site": "same-site" }))).toThrow(
+      expect.objectContaining({ status: 403 }),
+    );
+  });
+
+  it("compares Origin with the configured app URL, not forwarded headers", () => {
+    vi.stubEnv("AUTH_URL", "https://throughline.example/");
+    try {
+      expect(() =>
+        assertSameOrigin(request("POST", { origin: "https://throughline.example", host: "internal:3000" })),
+      ).not.toThrow();
+      // A client can send x-forwarded-host, so it cannot vouch for an Origin.
+      expect(() =>
+        assertSameOrigin(request("POST", { origin: "https://evil.example", host: "evil.example", "x-forwarded-host": "evil.example" })),
+      ).toThrow(expect.objectContaining({ status: 403 }));
+      // With an app URL configured, a matching Host header is not enough.
+      expect(() => assertSameOrigin(request("POST", { origin: "http://internal:3000", host: "internal:3000" }))).toThrow(
+        expect.objectContaining({ status: 403 }),
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("ignores x-forwarded-host when no app URL is configured", () => {
+    vi.stubEnv("AUTH_URL", "");
+    vi.stubEnv("NEXTAUTH_URL", "");
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "");
+    try {
+      expect(() =>
+        assertSameOrigin(
+          request("POST", { origin: "https://throughline.example", host: "internal:3000", "x-forwarded-host": "throughline.example" }),
+        ),
+      ).toThrow(expect.objectContaining({ status: 403 }));
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("refuses an unparseable Origin or a missing host", () => {

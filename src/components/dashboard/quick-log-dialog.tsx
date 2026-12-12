@@ -80,9 +80,9 @@ export function QuickLogDialog({ curriculums }: QuickLogDialogProps) {
 
         <form action={handleSubmit} className="space-y-4">
           <div className="space-y-2">
-            <Label>Curriculum</Label>
+            <Label htmlFor="quick-log-curriculum">Curriculum</Label>
             <Select value={selectedCurriculum} onValueChange={(v) => { setSelectedCurriculum(v); setSelectedPhase(""); }}>
-              <SelectTrigger>
+              <SelectTrigger id="quick-log-curriculum">
                 <SelectValue placeholder="Select curriculum" />
               </SelectTrigger>
               <SelectContent>
@@ -97,9 +97,9 @@ export function QuickLogDialog({ curriculums }: QuickLogDialogProps) {
 
           {curriculum && curriculum.phases.length > 0 && (
             <div className="space-y-2">
-              <Label>Phase (optional)</Label>
+              <Label htmlFor="quick-log-phase">Phase (optional)</Label>
               <Select value={selectedPhase} onValueChange={setSelectedPhase}>
-                <SelectTrigger>
+                <SelectTrigger id="quick-log-phase">
                   <SelectValue placeholder="Select phase" />
                 </SelectTrigger>
                 <SelectContent>
@@ -114,14 +114,15 @@ export function QuickLogDialog({ curriculums }: QuickLogDialogProps) {
           )}
 
           <div className="space-y-2">
-            <Label>Minutes</Label>
-            <div className="flex flex-wrap gap-2 mb-2">
+            <Label htmlFor="quick-log-minutes">Minutes</Label>
+            <div className="flex flex-wrap gap-2 mb-2" role="group" aria-label="Quick minute choices">
               {QUICK_MINUTES.map((m) => (
                 <Button
                   key={m}
                   type="button"
                   variant={minutes === m.toString() ? "default" : "outline"}
                   size="sm"
+                  aria-pressed={minutes === m.toString()}
                   onClick={() => setMinutes(m.toString())}
                 >
                   {m}m
@@ -129,6 +130,7 @@ export function QuickLogDialog({ curriculums }: QuickLogDialogProps) {
               ))}
             </div>
             <Input
+              id="quick-log-minutes"
               type="number"
               min={1}
               max={1440}

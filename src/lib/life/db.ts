@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { conflict, notFound, validationError } from "@/lib/api/errors";
-import { canReadVisibility, visibilityFilter, type LifeActor } from "@/lib/life/actor";
+import { canReadVisibility, isHuman, visibilityFilter, type LifeActor } from "@/lib/life/actor";
 import type { EntityType } from "@/lib/life/constants";
 import type { Prisma } from "@/generated/prisma/client";
 
@@ -41,10 +41,34 @@ export async function recordChange(
   });
 }
 
+/**
+ * Removes every trace a deleted record leaves outside its own row: its audit rows, the
+ * proposals about it and their audit rows, and the idempotency records (key and body hash)
+ * of the requests that created it. Batch idempotency records are kept: they hold only ids
+ * and a hash of the whole batch, and dropping them would let a retried batch write its
+ * other items twice.
+ */
 export async function purgeAudit(tx: Tx, userId: string, entityType: EntityType, entityIds: string[]) {
   if (entityIds.length === 0) return;
   await tx.lifeChange.deleteMany({ where: { userId, entityType, entityId: { in: entityIds } } });
-  await tx.lifeChangeProposal.deleteMany({ where: { userId, entityType, entityId: { in: entityIds } } });
+  const proposals = await tx.lifeChangeProposal.findMany({
+    where: { userId, entityType, entityId: { in: entityIds } },
+    select: { id: true },
+  });
+  if (proposals.length) {
+    const proposalIds = proposals.map((proposal) => proposal.id);
+    await tx.lifeChange.deleteMany({ where: { userId, entityType: "proposal", entityId: { in: proposalIds } } });
+    await tx.lifeChangeProposal.deleteMany({ where: { userId, id: { in: proposalIds } } });
+  }
+  await purgeIdempotency(tx, userId, entityIds);
+}
+
+/** Idempotency records whose resource is one of these ids (not batch records, see purgeAudit). */
+export async function purgeIdempotency(tx: Tx, userId: string, resourceIds: string[]) {
+  if (resourceIds.length === 0) return;
+  await tx.agentRequest.deleteMany({
+    where: { userId, endpoint: { startsWith: "life:" }, resourceKey: { in: resourceIds } },
+  });
 }
 
 /* ------------------------------------------------------------ idempotency */
@@ -178,7 +202,8 @@ export async function assertOwnedRefs(
     }
   };
   await check("threads", refs.threadIds, (ids) => tx.lifeThread.count({ where: { userId, id: { in: ids }, ...seen } }));
-  await check("domains", refs.domainIds, (ids) => tx.lifeDomain.count({ where: { userId, id: { in: ids } } }));
+  const liveDomains = typeof owner === "string" || isHuman(owner) ? {} : { confirmation: { not: "dismissed" } };
+  await check("domains", refs.domainIds, (ids) => tx.lifeDomain.count({ where: { userId, id: { in: ids }, ...liveDomains } }));
   await check("outcomes", refs.outcomeIds, (ids) => tx.lifeOutcome.count({ where: { userId, id: { in: ids }, ...seen } }));
   await check("activities", refs.activityIds, (ids) => tx.lifeActivity.count({ where: { userId, id: { in: ids }, ...seen } }));
   if (refs.curriculumId) {

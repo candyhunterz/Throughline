@@ -303,7 +303,7 @@ test.describe("Life workflows", () => {
       "page",
     );
     await expect(page.getByText(/This week/).first()).toBeVisible();
-    await expect(page.getByRole("region", { name: "What you accomplished" }).getByText("Fitted new brake cables")).toBeVisible();
+    await expect(page.getByRole("region", { name: "What came of it" }).getByText("Fitted new brake cables")).toBeVisible();
     await expect(page.getByRole("region", { name: "Reported by agents, waiting for you" }).getByText("Ordered replacement tyres")).toBeVisible();
     const activities = page.getByRole("region", { name: "Activities" });
     await expect(activities.getByText("1 activity.")).toBeVisible();

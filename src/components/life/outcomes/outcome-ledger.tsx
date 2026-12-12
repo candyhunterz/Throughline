@@ -1,8 +1,10 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
-import { Trophy } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { Sprout } from "lucide-react";
 import { toast } from "sonner";
+import { friendlyError } from "@/components/life/friendly-error";
 import { Button } from "@/components/ui/button";
 import { EmptyState, PageHeader } from "@/components/life/page-header";
 import { getOutcomeAction, loadMoreOutcomesAction } from "@/actions/life-ui-b";
@@ -10,13 +12,14 @@ import { CreateOutcomeDialog } from "./create-outcome-dialog";
 import { OutcomeCard } from "./outcome-card";
 import { OutcomeDetailSheet } from "./outcome-detail-sheet";
 import { OutcomeFilters } from "./outcome-filters";
-import type { OutcomeFilterValues } from "./filters";
+import { addressWithoutOpen, type OutcomeFilterValues } from "./filters";
 import type { DomainOption, OutcomeItem, ThreadOption } from "./types";
 
 export function OutcomeLedger({
   initialItems,
   initialCursor,
   filters,
+  openId,
   threads,
   domains,
   timeZone,
@@ -24,6 +27,8 @@ export function OutcomeLedger({
   initialItems: OutcomeItem[];
   initialCursor: string | null;
   filters: OutcomeFilterValues;
+  /** An outcome to open in the detail sheet straight away (from `?open=<id>`). */
+  openId?: string;
   threads: ThreadOption[];
   domains: DomainOption[];
   timeZone: string;
@@ -33,9 +38,11 @@ export function OutcomeLedger({
   const [pages, setPages] = useState<OutcomeItem[]>([]);
   const [pageCursor, setPageCursor] = useState<string | null>(null);
   const [overrides, setOverrides] = useState<Record<string, OutcomeItem | null>>({});
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const router = useRouter();
+  const [selectedId, setSelectedId] = useState<string | null>(openId ?? null);
   const [fallback, setFallback] = useState<OutcomeItem | null>(null);
-  const [sheetOpen, setSheetOpen] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(Boolean(openId));
+  const fetchedOpenId = useRef(false);
   const [isLoading, startLoading] = useTransition();
   const threadMap = useMemo(() => new Map(threads.map((thread) => [thread.id, thread])), [threads]);
   const domainMap = useMemo(() => new Map(domains.map((domain) => [domain.id, domain])), [domains]);
@@ -66,18 +73,39 @@ export function OutcomeLedger({
       void getOutcomeAction(id).then((result) => {
         if (result.ok) setFallback(result.data as unknown as OutcomeItem);
         else {
-          toast.error(result.error);
+          toast.error(friendlyError(result.error));
           setSheetOpen(false);
         }
       });
     }
   }
 
+  // An outcome named in the address that is not on the first page is fetched on its own.
+  useEffect(() => {
+    if (!openId || fetchedOpenId.current) return;
+    fetchedOpenId.current = true;
+    if (initialItems.some((item) => item.id === openId)) return;
+    void getOutcomeAction(openId).then((result) => {
+      if (result.ok) setFallback(result.data as unknown as OutcomeItem);
+      else {
+        toast.error(friendlyError(result.error));
+        setSheetOpen(false);
+      }
+    });
+  }, [openId, initialItems]);
+
+  function handleSheetOpenChange(next: boolean) {
+    setSheetOpen(next);
+    if (next) return;
+    const address = addressWithoutOpen(window.location.href);
+    if (address) router.replace(address, { scroll: false });
+  }
+
   function loadMore() {
     if (!cursor) return;
     startLoading(async () => {
       const result = await loadMoreOutcomesAction(params, cursor);
-      if (!result.ok) return void toast.error(result.error);
+      if (!result.ok) return void toast.error(friendlyError(result.error));
       const page = result.data as unknown as { items: OutcomeItem[]; nextCursor: string | null };
       setPages((current) => [...current, ...page.items]);
       setPageCursor(page.nextCursor);
@@ -108,8 +136,8 @@ export function OutcomeLedger({
           />
         ) : (
           <EmptyState
-            icon={<Trophy className="h-6 w-6" aria-hidden />}
-            title="Your ledger is empty, and that's fine"
+            icon={<Sprout className="h-6 w-6" aria-hidden />}
+            title="No outcomes noted yet"
             description="When something worth remembering happens, a finished project, a new skill, a decision you're glad you made, record it here. Agents can report outcomes too; they wait for you."
           />
         )
@@ -134,7 +162,7 @@ export function OutcomeLedger({
       <OutcomeDetailSheet
         outcome={selected}
         open={sheetOpen}
-        onOpenChange={setSheetOpen}
+        onOpenChange={handleSheetOpenChange}
         onChange={handleChange}
         threads={threads}
         domains={domains}

@@ -4,6 +4,7 @@ import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import type { ActionResult } from "@/actions/life";
+import { friendlyError } from "@/components/life/friendly-error";
 
 type RunOptions<T> = {
   /** Toast shown after success. Leave out for quiet saves. */
@@ -17,7 +18,7 @@ type RunOptions<T> = {
 };
 
 /**
- * Runs a life server action in a transition: toasts the error message when it fails,
+ * Runs a life server action in a transition: toasts the error, in plain words, when it fails,
  * refreshes the page's server data when it succeeds.
  */
 export function useLifeAction() {
@@ -29,8 +30,9 @@ export function useLifeAction() {
       try {
         const result = await action();
         if (!result.ok) {
-          if (!options.quietError) toast.error(result.error);
-          options.onError?.(result.error);
+          const message = friendlyError(result.error);
+          if (!options.quietError) toast.error(message);
+          options.onError?.(message);
           return;
         }
         if (options.success) toast.success(options.success);

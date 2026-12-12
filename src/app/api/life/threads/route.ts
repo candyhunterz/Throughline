@@ -1,5 +1,5 @@
 import { lifeRoute, listParam, cuidParam, enumParam, textParam, boolParam, writeResponse } from "@/lib/life/http";
-import { idempotencyKeyFromHeaders, parseJsonBody, parsePageParams } from "@/lib/api/validation";
+import { idempotencyKeyFromHeaders, parsePageParams } from "@/lib/api/validation";
 import { THREAD_STATUSES, THREAD_TYPES } from "@/lib/life/constants";
 import { createThread, listThreads } from "@/lib/life/threads";
 import { threadCreateSchema } from "@/lib/life/validation";
@@ -18,7 +18,7 @@ export const GET = lifeRoute("life:read", ({ actor, searchParams }) =>
   ),
 );
 
-export const POST = lifeRoute("life:write", async ({ actor, request }) => {
-  const input = await parseJsonBody(request, threadCreateSchema);
+export const POST = lifeRoute("life:write", async ({ actor, request, parseBody }) => {
+  const input = await parseBody(threadCreateSchema);
   return writeResponse(await createThread(actor, input, idempotencyKeyFromHeaders(request)));
 });

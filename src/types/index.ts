@@ -34,7 +34,6 @@ export type DashboardCurriculum = Curriculum & {
 
 export type DashboardStats = {
   totalHoursThisWeek: number;
-  streak: number;
   activeCurriculums: number;
 };
 
@@ -68,7 +67,6 @@ export type WeeklyReviewData = {
   lastWeek: { curriculumId: number; curriculumName: string; color: string; minutes: number }[];
   topicsCompletedThisWeek: number;
   topicsCompletedLastWeek: number;
-  streak: number;
   weeklyGoalMinutes: number;
   totalMinutesThisWeek: number;
   weeklyDaysGoal: number;

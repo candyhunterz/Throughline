@@ -3,6 +3,7 @@
 import { useId, useMemo, useState, useSyncExternalStore, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { friendlyError } from "@/components/life/friendly-error";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -17,9 +18,10 @@ export type LifeSettingsValues = {
   aiUsageEnabled: boolean;
   reviewsEnabled: boolean;
   allocationEnabled: boolean;
-  allocationProduction: number;
-  allocationOptimization: number;
-  allocationExploration: number;
+  /** Null until the person describes an allocation. */
+  allocationProduction: number | null;
+  allocationOptimization: number | null;
+  allocationExploration: number | null;
   inactiveThreadDays: number;
   agentsMayDirectlyUpdate: boolean;
 };
@@ -63,8 +65,11 @@ export function LifeSettingsForm({ initial, timeZones }: { initial: LifeSettings
   const [values, setValues] = useState(initial);
   const [search, setSearch] = useState("");
   const detected = useSyncExternalStore(noopSubscribe, browserTimeZone, serverTimeZone);
-  const allocationSum = values.allocationProduction + values.allocationOptimization + values.allocationExploration;
-  const allocationValid = allocationSum === 100;
+  const allocationParts = [values.allocationProduction, values.allocationOptimization, values.allocationExploration];
+  const allocationComplete = allocationParts.every((part) => part !== null);
+  const allocationSum = allocationParts.reduce<number>((sum, part) => sum + (part ?? 0), 0);
+  // The numbers only need to add up while the allocation is switched on.
+  const allocationValid = !values.allocationEnabled || (allocationComplete && allocationSum === 100);
   const daysValid = Number.isInteger(values.inactiveThreadDays) && values.inactiveThreadDays >= 7 && values.inactiveThreadDays <= 3650;
 
   const filteredZones = useMemo(() => {
@@ -79,7 +84,7 @@ export function LifeSettingsForm({ initial, timeZones }: { initial: LifeSettings
 
   function save(event: React.FormEvent) {
     event.preventDefault();
-    if (!allocationValid) return toast.error("Production, optimization and exploration need to add up to 100");
+    if (!allocationValid) return toast.error("Fill in production, optimization and exploration so they add up to 100");
     if (!daysValid) return toast.error("Choose between 7 and 3650 days");
     const changed = Object.fromEntries(
       (Object.keys(values) as (keyof LifeSettingsValues)[])
@@ -95,7 +100,7 @@ export function LifeSettingsForm({ initial, timeZones }: { initial: LifeSettings
     }
     startTransition(async () => {
       const result = await updateLifeSettingsAction(changed);
-      if (!result.ok) return void toast.error(result.error);
+      if (!result.ok) return void toast.error(friendlyError(result.error));
       toast.success("Settings saved");
       router.refresh();
     });
@@ -112,10 +117,11 @@ export function LifeSettingsForm({ initial, timeZones }: { initial: LifeSettings
           min={0}
           max={100}
           step={1}
-          value={Number.isNaN(values[key]) ? "" : values[key]}
-          onChange={(event) => set(key, event.target.value === "" ? 0 : Math.round(Number(event.target.value)))}
+          value={values[key] === null || Number.isNaN(values[key]) ? "" : (values[key] as number)}
+          onChange={(event) => set(key, event.target.value === "" ? null : Math.round(Number(event.target.value)))}
           disabled={!values.allocationEnabled}
-          aria-invalid={!allocationValid && values.allocationEnabled}
+          placeholder="—"
+          aria-invalid={!allocationValid}
           className="w-24"
         />
         <span className="text-sm text-muted-foreground">%</span>
@@ -203,7 +209,7 @@ export function LifeSettingsForm({ initial, timeZones }: { initial: LifeSettings
             <ToggleRow
               id={`${id}-allocation`}
               label="Describe how you like to divide AI-assisted effort"
-              description="A reflection to compare against, never a target. Personal enjoyment is never counted."
+              description="Something to reflect on, if you like. Personal enjoyment is never counted."
               checked={values.allocationEnabled}
               onChange={(checked) => set("allocationEnabled", checked)}
             />
@@ -213,7 +219,13 @@ export function LifeSettingsForm({ initial, timeZones }: { initial: LifeSettings
               {allocationField("allocationExploration", "Exploration")}
             </div>
             <p className={cn("text-xs", allocationValid ? "text-muted-foreground" : "text-destructive")} role="status">
-              {allocationValid ? "Adds up to 100." : `Adds up to ${allocationSum}; it needs to be 100.`}
+              {!values.allocationEnabled
+                ? "Off. Switch it on to describe a split; nothing is compared until you do."
+                : !allocationComplete
+                  ? "Fill in all three, in percent. Together they make 100."
+                  : allocationSum === 100
+                    ? "Adds up to 100."
+                    : `Adds up to ${allocationSum}; it needs to be 100.`}
             </p>
           </fieldset>
 

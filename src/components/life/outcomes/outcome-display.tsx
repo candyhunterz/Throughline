@@ -1,26 +1,51 @@
-import { Bot, CalendarClock, CheckCircle2, CircleDashed, Handshake, Hourglass, ShieldCheck, Sparkles, User, XCircle } from "lucide-react";
+import { Bot, CalendarClock, CheckCircle2, CircleDashed, CircleHelp, Handshake, Hourglass, ShieldCheck, Sparkles, User, XCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import {
-  CONTRIBUTION_LABELS,
-  IMPACT_KIND_LABELS,
-  OUTCOME_CATEGORY_LABELS,
-  type Contribution,
-  type ImpactKind,
-  type OutcomeCategory,
-} from "@/lib/life/constants";
+import { CONTRIBUTION_LABELS, IMPACT_KIND_LABELS, OUTCOME_CATEGORY_LABELS } from "@/lib/life/constants";
 import type { OutcomeItem } from "./types";
 
-export function categoryLabel(category: string) {
-  return OUTCOME_CATEGORY_LABELS[category as OutcomeCategory] ?? category;
+/**
+ * Display wording for the stored category, contribution and impact values. The constants
+ * in src/lib/life/constants.ts are shared with the API; a few of their labels read like a
+ * scorecard, so the UI words them more plainly here. Unknown values never show raw codes.
+ */
+const CATEGORY_DISPLAY: Record<string, string> = {
+  ...OUTCOME_CATEGORY_LABELS,
+  professional: "Work and career",
+};
+
+const CONTRIBUTION_DISPLAY: Record<string, string> = {
+  ...CONTRIBUTION_LABELS,
+  ai: "Largely AI's work",
+  unknown: "Not recorded",
+};
+
+const IMPACT_KIND_DISPLAY: Record<string, string> = {
+  ...IMPACT_KIND_LABELS,
+  revenue_earned: "Money earned",
+  opportunity_created: "Opportunities opened",
+  project_delivered: "Projects finished",
+  ip_produced: "Original work produced",
+};
+
+export const NOT_SAID = "Not said";
+
+export function categoryLabel(category: string | null | undefined) {
+  if (!category) return NOT_SAID;
+  return CATEGORY_DISPLAY[category] ?? NOT_SAID;
+}
+
+export function contributionLabel(contribution: string | null | undefined) {
+  if (!contribution) return NOT_SAID;
+  return CONTRIBUTION_DISPLAY[contribution] ?? NOT_SAID;
 }
 
 export function impactKindLabel(kind: string | null | undefined) {
   if (!kind) return "Impact";
-  return IMPACT_KIND_LABELS[kind as ImpactKind] ?? kind;
+  return IMPACT_KIND_DISPLAY[kind] ?? "Other";
 }
 
-const CONTRIBUTION_ICONS: Record<Contribution, typeof User> = {
+const CONTRIBUTION_ICONS: Record<string, typeof User> = {
   human: User,
   collaborative: Handshake,
   ai_assisted: Sparkles,
@@ -28,11 +53,11 @@ const CONTRIBUTION_ICONS: Record<Contribution, typeof User> = {
 };
 
 export function ContributionBadge({ contribution }: { contribution: string }) {
-  const Icon = CONTRIBUTION_ICONS[contribution as Contribution] ?? User;
+  const Icon = CONTRIBUTION_ICONS[contribution] ?? CircleHelp;
   return (
     <Badge variant="outline" className="gap-1 text-xs font-normal" title="Who did the work">
       <Icon className="h-3 w-3" aria-hidden />
-      {CONTRIBUTION_LABELS[contribution as Contribution] ?? contribution}
+      {contributionLabel(contribution)}
     </Badge>
   );
 }

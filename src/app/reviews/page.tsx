@@ -69,7 +69,7 @@ export default async function ReviewsPage({
     <div className="mx-auto max-w-5xl px-4 py-8">
       <PageHeader
         title="Reviews"
-        description="A look back at what happened, in your own time. Nothing here is a score, and a quiet stretch needs no explanation."
+        description="A look back at what happened, in your own time. A quiet stretch needs no explanation."
       />
 
       <PeriodNav basePath="/reviews" resolved={resolved} />

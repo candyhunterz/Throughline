@@ -91,11 +91,15 @@ const linkBase =
 const linkTone = (active: boolean) =>
   active ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:bg-accent hover:text-accent-foreground";
 
-function CountBadge({ count }: { count: number }) {
+/** A quiet marker that something is waiting. The count is there for screen readers, not as a tally. */
+function WaitingDot({ count }: { count: number }) {
   return (
-    <span className="rounded-full bg-primary/15 px-1.5 py-0.5 text-xs font-medium tabular-nums text-primary">
-      {count > 99 ? "99+" : count}
-    </span>
+    <>
+      <span className="h-2 w-2 shrink-0 rounded-full bg-primary" aria-hidden />
+      <span className="sr-only">
+        {count} {count === 1 ? "item" : "items"} waiting
+      </span>
+    </>
   );
 }
 
@@ -155,7 +159,7 @@ export function Navbar({ user, pendingCount = 0, aiUsageEnabled = false }: Navba
             >
               <Inbox className="h-4 w-4" aria-hidden />
               <span className="hidden sm:inline lg:hidden 2xl:inline">Waiting for you</span>
-              <CountBadge count={pendingCount} />
+              <WaitingDot count={pendingCount} />
             </Link>
           ) : null}
           <Button
@@ -219,7 +223,7 @@ export function Navbar({ user, pendingCount = 0, aiUsageEnabled = false }: Navba
                     >
                       <Inbox className="h-4 w-4" aria-hidden />
                       <span className="flex-1">Waiting for you</span>
-                      <CountBadge count={pendingCount} />
+                      <WaitingDot count={pendingCount} />
                     </Link>
                   </SheetClose>
                 ) : null}

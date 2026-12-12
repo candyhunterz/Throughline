@@ -1,14 +1,16 @@
 "use client";
 
-import { useId, useState, useTransition } from "react";
+import { useEffect, useId, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { friendlyError } from "@/components/life/friendly-error";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { saveReviewAction, updateReviewAction } from "@/actions/life";
 import { Field } from "@/components/life/outcomes/fields";
+import { clearDraft, readDraft, useDiscardGuard, useDraftAutosave } from "@/components/life/writing-guard";
 
 export type ReviewPrompt = { key: string; label: string; joggers: string[] };
 export type ReviewDraft = { id: string; title: string | null; body: string; answers: Record<string, string>; version: number };
@@ -46,7 +48,36 @@ export function ReviewComposer({
   const [title, setTitle] = useState(initial?.title ?? "");
   const [body, setBody] = useState(initial?.body ?? "");
   const [answers, setAnswers] = useState<Record<string, string>>(initial?.answers ?? {});
+  const [restored, setRestored] = useState(false);
   const annual = prompts.length > 0;
+  // New reviews keep a draft in this browser, one per period type and period.
+  const draftKey = initial ? null : `review:${period}:${periodStart}`;
+  const hasWords = Boolean(title.trim() || body.trim() || Object.values(answers).some((value) => value.trim()));
+  const changed = initial
+    ? title !== (initial.title ?? "") ||
+      body !== initial.body ||
+      JSON.stringify(answers) !== JSON.stringify(initial.answers ?? {})
+    : hasWords;
+  const guard = useDiscardGuard(changed, () => {
+    if (draftKey) clearDraft(draftKey);
+  });
+  useDraftAutosave(draftKey, { title, body, answers }, !hasWords);
+
+  useEffect(() => {
+    if (!draftKey) return;
+    const draft = readDraft<{ title?: unknown; body?: unknown; answers?: unknown }>(draftKey);
+    if (!draft) return;
+    const savedAnswers =
+      draft.answers && typeof draft.answers === "object" && !Array.isArray(draft.answers)
+        ? Object.fromEntries(Object.entries(draft.answers).filter((entry): entry is [string, string] => typeof entry[1] === "string"))
+        : {};
+    // Bring back what was being written here before (the draft lives in this browser only).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setTitle(typeof draft.title === "string" ? draft.title : "");
+    setBody(typeof draft.body === "string" ? draft.body : "");
+    setAnswers(savedAnswers);
+    setRestored(true);
+  }, [draftKey]);
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -74,12 +105,14 @@ export function ReviewComposer({
             body: text,
             ...(annual ? { answers: cleanAnswers } : {}),
           });
-      if (!result.ok) return void toast.error(result.error);
+      if (!result.ok) return void toast.error(friendlyError(result.error));
       toast.success(initial ? "Review updated" : "Review saved");
+      if (draftKey) clearDraft(draftKey);
       if (!initial) {
         setTitle("");
         setBody("");
         setAnswers({});
+        setRestored(false);
       }
       router.refresh();
       onDone?.();
@@ -88,6 +121,24 @@ export function ReviewComposer({
 
   return (
     <form onSubmit={submit} className="space-y-4">
+      {guard.dialog}
+      {restored && hasWords ? (
+        <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground" role="status">
+          Your unsaved draft from earlier is back.
+          <button
+            type="button"
+            className="rounded-sm text-primary underline-offset-2 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            onClick={() => guard.requestClose(() => {
+              setTitle("");
+              setBody("");
+              setAnswers({});
+              setRestored(false);
+            })}
+          >
+            Start over
+          </button>
+        </p>
+      ) : null}
       <Field label="Title (optional)" htmlFor={`${id}-title`}>
         <Input
           id={`${id}-title`}
@@ -142,7 +193,7 @@ export function ReviewComposer({
 
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         {onCancel ? (
-          <Button type="button" variant="outline" onClick={onCancel} disabled={isPending}>
+          <Button type="button" variant="outline" onClick={() => guard.requestClose(onCancel)} disabled={isPending}>
             Cancel
           </Button>
         ) : null}

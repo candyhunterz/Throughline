@@ -1,7 +1,8 @@
 "use client";
 
-import { useId, useState, useTransition } from "react";
+import { useEffect, useId, useState, useTransition } from "react";
 import { toast } from "sonner";
+import { friendlyError } from "@/components/life/friendly-error";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -27,6 +28,8 @@ export function EventForm({
   timeZone,
   onDone,
   onCancel,
+  onDirtyChange,
+  defaultThreadIds,
 }: {
   initial?: EventItem;
   threads: ThreadOption[];
@@ -34,6 +37,10 @@ export function EventForm({
   timeZone: string;
   onDone: (event: EventItem | null) => void;
   onCancel?: () => void;
+  /** Told whether the person has written something that is not saved yet. */
+  onDirtyChange?: (dirty: boolean) => void;
+  /** Threads ticked from the start when adding a new event (for example from a thread page). */
+  defaultThreadIds?: string[];
 }) {
   const id = useId();
   const [isPending, startTransition] = useTransition();
@@ -50,9 +57,16 @@ export function EventForm({
   const [description, setDescription] = useState(initial?.description ?? "");
   const [reflection, setReflection] = useState(initial?.reflection ?? "");
   const [mediaLinks, setMediaLinks] = useState<LinkRow[]>(initial?.mediaLinks ?? []);
-  const [threadIds, setThreadIds] = useState<string[]>(initial?.threadIds ?? []);
+  const [threadIds, setThreadIds] = useState<string[]>(initial?.threadIds ?? defaultThreadIds ?? []);
   const [domainIds, setDomainIds] = useState<string[]>(initial?.domainIds ?? []);
   const [visibility, setVisibility] = useState(initial?.visibility ?? "standard");
+
+  const dirty = initial
+    ? title !== initial.title || description !== (initial.description ?? "") || reflection !== (initial.reflection ?? "")
+    : Boolean(title.trim() || description.trim() || reflection.trim() || location.trim() || people.trim());
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -90,13 +104,13 @@ export function EventForm({
     startTransition(async () => {
       if (initial) {
         const result = await updateEventAction(initial.id, { ...payload, expectedVersion: initial.version });
-        if (!result.ok) return void toast.error(result.error);
+        if (!result.ok) return void toast.error(friendlyError(result.error));
         toast.success("Event updated");
         onDone(result.data as unknown as EventItem | null);
         return;
       }
       const result = await createEventAction(payload);
-      if (!result.ok) return void toast.error(result.error);
+      if (!result.ok) return void toast.error(friendlyError(result.error));
       toast.success(timeframe === "planned" ? "Added to your plans" : "Added to your timeline");
       onDone(result.data as unknown as EventItem);
     });

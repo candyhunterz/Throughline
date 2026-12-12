@@ -33,6 +33,20 @@ function dayStart(value: string | undefined, timeZone: string, offsetDays = 0) {
   return zonedTimeToUtc(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate(), timeZone);
 }
 
+/** The record to open in a detail sheet when the page loads (`?open=<id>`), if any. */
+export function readOpenParam(params: RawParams): string | undefined {
+  const value = one(params, "open");
+  return value && ID.test(value) ? value : undefined;
+}
+
+/** Drops `?open=` from the address once its sheet has closed, without a new history entry. */
+export function addressWithoutOpen(href: string): string | null {
+  const url = new URL(href);
+  if (!url.searchParams.has("open")) return null;
+  url.searchParams.delete("open");
+  return `${url.pathname}${url.search}`;
+}
+
 /** The ledger's filters as they appear in the URL (all strings, empty when unset). */
 export type OutcomeFilterValues = {
   status: string;

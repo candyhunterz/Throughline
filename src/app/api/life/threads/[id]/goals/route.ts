@@ -1,5 +1,5 @@
 import { lifeRoute, idParam, writeResponse } from "@/lib/life/http";
-import { idempotencyKeyFromHeaders, parseJsonBody } from "@/lib/api/validation";
+import { idempotencyKeyFromHeaders } from "@/lib/api/validation";
 import { createGoal, getThread, listGoals } from "@/lib/life/threads";
 import { goalCreateSchema } from "@/lib/life/validation";
 
@@ -9,7 +9,7 @@ export const GET = lifeRoute("life:read", async ({ actor, params }) => {
   return { items: await listGoals(actor, threadId) };
 });
 
-export const POST = lifeRoute("life:write", async ({ actor, params, request }) => {
-  const input = await parseJsonBody(request, goalCreateSchema);
+export const POST = lifeRoute("life:write", async ({ actor, params, request, parseBody }) => {
+  const input = await parseBody(goalCreateSchema);
   return writeResponse(await createGoal(actor, idParam(params), input, idempotencyKeyFromHeaders(request)));
 });

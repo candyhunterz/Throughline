@@ -100,13 +100,13 @@ export function TargetDateControl({ targetDate, timeZone }: { targetDate: Date |
     committed.current = value;
     save(
       { targetDate: value ? fromDateInputValue(value, timeZone) : null },
-      { success: value ? "Target date saved" : "Target date cleared", onError: () => (committed.current = previous) },
+      { success: value ? "Date saved" : "Date cleared", onError: () => (committed.current = previous) },
     );
   }
 
   return (
     <div className="space-y-1.5">
-      <Label htmlFor={id}>Target date</Label>
+      <Label htmlFor={id}>Date in mind</Label>
       <div className="flex gap-2">
         <Input
           id={id}
@@ -122,7 +122,7 @@ export function TargetDateControl({ targetDate, timeZone }: { targetDate: Date |
           <Button
             variant="ghost"
             size="icon"
-            aria-label="Clear target date"
+            aria-label="Clear the date in mind"
             disabled={pending}
             onClick={() => {
               setDraft("");
@@ -134,7 +134,7 @@ export function TargetDateControl({ targetDate, timeZone }: { targetDate: Date |
         ) : null}
       </div>
       <p id={`${id}-help`} className="text-xs text-muted-foreground">
-        Optional. A date to aim for, not a deadline.
+        Optional. A date you have in mind, nothing more.
       </p>
     </div>
   );
@@ -270,9 +270,9 @@ export function LinksControl({ links }: { links: ThreadLink[] }) {
         <ul className="space-y-1">
           {links.map((link, index) => (
             <li key={`${link.url}-${index}`} className="flex items-center justify-between gap-2 text-sm">
-              <ExternalLink href={link.url} className="inline-flex min-w-0 items-center gap-1.5 truncate">
-                <Link2 className="h-3.5 w-3.5 shrink-0" aria-hidden />
-                <span className="truncate">{link.label}</span>
+              <ExternalLink href={link.url} className="inline-flex min-w-0 items-start gap-1.5">
+                <Link2 className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+                <span className="min-w-0 [overflow-wrap:anywhere]">{link.label}</span>
               </ExternalLink>
               <Button
                 variant="ghost"

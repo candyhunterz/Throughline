@@ -8,7 +8,8 @@ import { getAgentContext } from "@/lib/learning/agent-context-service";
 import type { LifeActor } from "@/lib/life/actor";
 import { isHuman, readableVisibilities } from "@/lib/life/actor";
 import { CURRENT_THREAD_STATUSES } from "@/lib/life/constants";
-import { getLifeSettings } from "@/lib/life/common";
+import { getLifeSettings, pastEventWhere, plannedEventWhere, visibleLinks, visibleThreadId } from "@/lib/life/common";
+import { validationError } from "@/lib/api/errors";
 import { goalProgress } from "@/lib/life/threads";
 import { serializeSettings } from "@/lib/life/settings";
 import { daysAgo } from "@/lib/life/time";
@@ -20,7 +21,30 @@ export type ContextOptions = {
   limit: number;
   /** Return audit changes since this instant, for agents that keep a snapshot. */
   since?: Date;
+  /** Continue the change feed from a previous response's changesSince.nextCursor. Wins over since. */
+  changesCursor?: string;
 };
+
+type ChangeCursor = { createdAt: Date; id: string };
+
+/**
+ * An opaque position in the change feed: the (createdAt, id) of the last row read. An empty
+ * id means "strictly after createdAt", which is where a plain `since` starts.
+ */
+function encodeChangeCursor(cursor: ChangeCursor) {
+  return Buffer.from(`${cursor.createdAt.toISOString()}|${cursor.id}`, "utf8").toString("base64url");
+}
+
+export function decodeChangeCursor(value: string): ChangeCursor {
+  const text = /^[A-Za-z0-9_-]+$/.test(value) ? Buffer.from(value, "base64url").toString("utf8") : "";
+  const separator = text.indexOf("|");
+  const createdAt = separator > 0 ? new Date(text.slice(0, separator)) : new Date(Number.NaN);
+  const id = separator > 0 ? text.slice(separator + 1) : "";
+  if (Number.isNaN(createdAt.getTime()) || !/^[A-Za-z0-9_-]{0,64}$/.test(id)) {
+    throw validationError("Invalid changesCursor. Pass back changesSince.nextCursor unchanged.");
+  }
+  return { createdAt, id };
+}
 
 const ENTITY_TABLES = {
   thread: "lifeThread",
@@ -31,14 +55,27 @@ const ENTITY_TABLES = {
   review: "lifeReview",
 } as const;
 
-/** Change entries name records and fields only; entries about records the actor cannot see are dropped. */
-async function changesSince(actor: LifeActor, since: Date, limit: number) {
-  const changes = await prisma.lifeChange.findMany({
-    where: { userId: actor.userId, createdAt: { gt: since } },
+/**
+ * Change entries name records and fields only; entries about records the actor cannot see
+ * are dropped. Paging runs over the raw feed, before that filtering: nextCursor is the
+ * position of the last raw row read and hasMore says whether raw rows remain, so a page in
+ * which every entry was hidden still moves the cursor forward instead of stalling.
+ */
+async function changesSince(actor: LifeActor, start: { since?: Date; cursor?: string }, limit: number) {
+  const position: ChangeCursor = start.cursor ? decodeChangeCursor(start.cursor) : { createdAt: start.since!, id: "" };
+  const after = position.id
+    ? { OR: [{ createdAt: { gt: position.createdAt } }, { createdAt: position.createdAt, id: { gt: position.id } }] }
+    : { createdAt: { gt: position.createdAt } };
+  const raw = await prisma.lifeChange.findMany({
+    where: { userId: actor.userId, ...after },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     take: limit + 1,
     select: { id: true, entityType: true, entityId: true, action: true, fields: true, actorType: true, actorLabel: true, createdAt: true },
   });
+  const hasMore = raw.length > limit;
+  const changes = raw.slice(0, limit);
+  const last = changes.at(-1);
+  const nextCursor = encodeChangeCursor(last ? { createdAt: last.createdAt, id: last.id } : position);
   const hidden = new Set<string>();
   const visible = readableVisibilities(actor);
   for (const [entityType, table] of Object.entries(ENTITY_TABLES)) {
@@ -85,12 +122,14 @@ async function changesSince(actor: LifeActor, since: Date, limit: number) {
     const own = new Set(rows.filter((row) => row.sourceTokenId && row.sourceTokenId === actor.tokenId).map((row) => row.id));
     proposalIds.filter((id) => !own.has(id)).forEach((id) => hidden.add(`proposal:${id}`));
   }
-  const filtered = changes.filter((change) => !hidden.has(`${change.entityType}:${change.entityId}`));
   return {
-    since,
-    hasMore: filtered.length > limit,
-    items: filtered.slice(0, limit),
-    note: "Field names only. Fetch the record to see current values. Deleted records are not listed.",
+    since: start.cursor ? null : (start.since ?? null),
+    hasMore,
+    nextCursor,
+    items: changes.filter((change) => !hidden.has(`${change.entityType}:${change.entityId}`)),
+    note:
+      "Field names only. Fetch the record to see current values. Deleted records are not listed. " +
+      "Pass nextCursor back as changesCursor to continue; keep polling with it while hasMore is false.",
   };
 }
 
@@ -113,13 +152,15 @@ export async function getLifeContext(actor: LifeActor, apiUser: ApiUser | null, 
     reportedOutcomes,
     proposedThreads,
     proposedEvents,
+    proposedGoals,
+    proposedDomains,
     pendingProposals,
     plannedOutcomes,
     plannedEvents,
     latestReview,
   ] = await Promise.all([
     prisma.lifeDomain.findMany({
-      where: { userId, archivedAt: null },
+      where: { userId, archivedAt: null, confirmation: "confirmed" },
       orderBy: { sortOrder: "asc" },
       select: { id: true, name: true, description: true, color: true, icon: true },
     }),
@@ -143,7 +184,7 @@ export async function getLifeContext(actor: LifeActor, apiUser: ApiUser | null, 
         curriculumId: true,
         domains: { select: { domainId: true } },
         goals: {
-          where: { status: "open" },
+          where: { status: "open", confirmation: "confirmed" },
           orderBy: { sortOrder: "asc" },
           take: 10,
           select: { id: true, kind: true, title: true, targetValue: true, currentValue: true, baselineValue: true, unit: true, targetDate: true },
@@ -154,10 +195,10 @@ export async function getLifeContext(actor: LifeActor, apiUser: ApiUser | null, 
       where: { userId, visibility: visible, status: { in: ["confirmed", "verified"] }, occurredAt: { gte: windowStart } },
       orderBy: { occurredAt: "desc" },
       take,
-      select: { id: true, title: true, category: true, status: true, occurredAt: true, contribution: true, threads: { select: { threadId: true } } },
+      select: { id: true, title: true, category: true, status: true, occurredAt: true, contribution: true, threads: visibleLinks(actor).threads },
     }),
     prisma.lifeEvent.findMany({
-      where: { userId, visibility: visible, timeframe: "historical", confirmation: "confirmed", startDate: { gte: windowStart } },
+      where: { userId, visibility: visible, ...pastEventWhere(now), confirmation: "confirmed", startDate: { gte: windowStart } },
       orderBy: { startDate: "desc" },
       take,
       select: { id: true, title: true, eventType: true, startDate: true, datePrecision: true },
@@ -172,13 +213,22 @@ export async function getLifeContext(actor: LifeActor, apiUser: ApiUser | null, 
       where: { userId, visibility: visible, authorType: "user", status: "active", kind: { in: ["values", "motivation", "decision"] } },
       orderBy: { createdAt: "desc" },
       take,
-      select: { id: true, body: true, kind: true, threadId: true, createdAt: true },
+      select: { id: true, body: true, kind: true, threadId: true, thread: { select: { visibility: true } }, createdAt: true },
     }),
     prisma.lifeReflection.findMany({
       where: { userId, visibility: visible, authorType: "agent", status: "active", createdAt: { gte: windowStart } },
       orderBy: { createdAt: "desc" },
       take,
-      select: { id: true, body: true, kind: true, threadId: true, sourceLabel: true, reviewedAt: true, createdAt: true },
+      select: {
+        id: true,
+        body: true,
+        kind: true,
+        threadId: true,
+        thread: { select: { visibility: true } },
+        sourceLabel: true,
+        reviewedAt: true,
+        createdAt: true,
+      },
     }),
     prisma.lifeOutcome.findMany({
       where: { userId, visibility: visible, status: "reported" },
@@ -196,6 +246,16 @@ export async function getLifeContext(actor: LifeActor, apiUser: ApiUser | null, 
       take,
       select: { id: true, title: true, startDate: true, sourceLabel: true, dedupeKey: true },
     }),
+    prisma.lifeGoal.findMany({
+      where: { userId, confirmation: "proposed", thread: { visibility: visible } },
+      take,
+      select: { id: true, threadId: true, title: true, status: true, sourceLabel: true },
+    }),
+    prisma.lifeDomain.findMany({
+      where: { userId, confirmation: "proposed" },
+      take,
+      select: { id: true, name: true, description: true, sourceLabel: true },
+    }),
     prisma.lifeChangeProposal.findMany({
       where: { userId, status: "pending", ...(actor.actorType === "agent" ? { sourceTokenId: actor.tokenId } : {}) },
       take,
@@ -208,7 +268,7 @@ export async function getLifeContext(actor: LifeActor, apiUser: ApiUser | null, 
       select: { id: true, title: true, occurredAt: true, datePrecision: true },
     }),
     prisma.lifeEvent.findMany({
-      where: { userId, visibility: visible, timeframe: "planned", confirmation: { not: "dismissed" } },
+      where: { userId, visibility: visible, ...plannedEventWhere(now), confirmation: { not: "dismissed" } },
       orderBy: { startDate: "asc" },
       take,
       select: { id: true, title: true, eventType: true, startDate: true, datePrecision: true },
@@ -246,26 +306,37 @@ export async function getLifeContext(actor: LifeActor, apiUser: ApiUser | null, 
     },
     domains,
     currentFacts: {
-      threads: currentThreads.map(({ domains: links, goals, ...thread }) => ({
+      threads: currentThreads.map(({ domains: links, goals, curriculumId, ...thread }) => ({
         ...thread,
+        ...(actor.canReadLearning || isHuman(actor) ? { curriculumId } : {}),
         domainIds: links.map((link) => link.domainId),
         openGoals: goals.map((goal) => ({ ...goal, progress: goalProgress(goal) })),
       })),
     },
     historicalFacts: { outcomes: recentOutcomes.map(({ threads, ...outcome }) => ({ ...outcome, threadIds: threads.map((link) => link.threadId) })), events: pastEvents, completedThreads },
-    userPreferences: { settings: serializeSettings(settings), statements: userValues },
-    agentInterpretations: interpretations,
+    userPreferences: { settings: serializeSettings(settings), statements: userValues.map((row) => withVisibleThread(actor, row)) },
+    agentInterpretations: interpretations.map((row) => withVisibleThread(actor, row)),
     unconfirmedClaims: {
       outcomes: reportedOutcomes,
       threads: proposedThreads,
       events: proposedEvents,
+      goals: proposedGoals,
+      domains: proposedDomains,
       proposals: pendingProposals,
     },
     futurePlans: { outcomes: plannedOutcomes, events: plannedEvents, goals: upcomingGoals },
     latestReview: latestReview
       ? { ...latestReview, body: latestReview.body.length > 2000 ? `${latestReview.body.slice(0, 2000)}...` : latestReview.body }
       : null,
-    changesSince: options.since ? await changesSince(actor, options.since, Math.max(take, 50)) : null,
+    changesSince:
+      options.since || options.changesCursor
+        ? await changesSince(actor, { since: options.since, cursor: options.changesCursor }, Math.max(take, 50))
+        : null,
     learning,
   };
+}
+
+function withVisibleThread<T extends { threadId: string | null; thread: { visibility: string } | null }>(actor: LifeActor, row: T) {
+  const { thread: _thread, ...rest } = row;
+  return { ...rest, threadId: visibleThreadId(actor, row) };
 }

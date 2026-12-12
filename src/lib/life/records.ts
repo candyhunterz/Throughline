@@ -3,17 +3,25 @@
  * threads and outcomes: owner-scoped, visibility-filtered, idempotent, audited.
  */
 import { prisma } from "@/lib/prisma";
-import { forbidden, notFound, validationError } from "@/lib/api/errors";
+import { forbidden, validationError } from "@/lib/api/errors";
 import type { LifeActor } from "@/lib/life/actor";
-import { canReadVisibility, isHuman, provenance, readableVisibilities, requireHuman } from "@/lib/life/actor";
+import { isHuman, provenance, readableVisibilities, requireHuman, visibilityFilter } from "@/lib/life/actor";
 import {
+  assertAgentLeavesVisibility,
   assertAgentMayDelete,
   assertDedupeTargetReadable,
+  assertThreadVisible,
   bumpMeaningful,
   dateRangeWhere,
+  effectiveTimeframe,
   isOwnUnconfirmedClaim,
   pageArgs,
+  pastEventWhere,
+  plannedEventWhere,
+  timeframeFor,
   toPage,
+  visibleLinks,
+  visibleThreadId,
   type PageParams,
 } from "@/lib/life/common";
 import {
@@ -45,11 +53,12 @@ const isUnique = (error: unknown) =>
 
 /* -------------------------------------------------------------- activities */
 
-const activityInclude = {
-  threads: { select: { threadId: true } },
-  outcomes: { select: { outcomeId: true } },
-} satisfies Prisma.LifeActivityInclude;
-type ActivityRow = Prisma.LifeActivityGetPayload<{ include: typeof activityInclude }>;
+/** Linked thread and outcome ids leave out records the actor cannot see. */
+function activityInclude(actor: LifeActor) {
+  const links = visibleLinks(actor);
+  return { threads: links.threads, outcomes: links.outcomes } satisfies Prisma.LifeActivityInclude;
+}
+type ActivityRow = Prisma.LifeActivityGetPayload<{ include: ReturnType<typeof activityInclude> }>;
 
 export function serializeActivity(activity: ActivityRow) {
   return {
@@ -86,6 +95,7 @@ export async function listActivities(
   filters: { threadId?: string; classification?: string; from?: Date; to?: Date },
   page: PageParams,
 ) {
+  await assertThreadVisible(actor, filters.threadId);
   const rows = await prisma.lifeActivity.findMany({
     where: {
       userId: actor.userId,
@@ -94,7 +104,7 @@ export async function listActivities(
       ...(filters.classification ? { classification: filters.classification } : {}),
       ...dateRangeWhere("occurredAt", filters.from, filters.to),
     },
-    include: activityInclude,
+    include: activityInclude(actor),
     orderBy: [{ occurredAt: "desc" }, { id: "desc" }],
     ...pageArgs(page),
   });
@@ -105,7 +115,7 @@ export async function listActivities(
 async function findActivity(tx: Tx | typeof prisma, actor: LifeActor, id: string, bypass = false) {
   return tx.lifeActivity.findFirst({
     where: { id, userId: actor.userId, ...(bypass ? {} : { visibility: { in: readableVisibilities(actor) } }) },
-    include: activityInclude,
+    include: activityInclude(actor),
   });
 }
 
@@ -140,7 +150,7 @@ export async function insertActivity(tx: Tx, actor: LifeActor, input: ActivityCr
         ? { create: [...new Set(input.outcomeIds)].map((outcomeId) => ({ outcomeId })) }
         : undefined,
     },
-    include: activityInclude,
+    include: activityInclude(actor),
   });
   await bumpMeaningful(tx, actor.userId, input.threadIds, input.occurredAt);
   await recordChange(tx, actor, "activity", activity.id, "created");
@@ -152,7 +162,7 @@ export async function createActivity(actor: LifeActor, input: ActivityCreateInpu
     if (!input.dedupeKey) return null;
     const existing = await tx.lifeActivity.findUnique({
       where: { userId_dedupeKey: { userId: actor.userId, dedupeKey: input.dedupeKey } },
-      include: activityInclude,
+      include: activityInclude(actor),
     });
     if (existing) assertDedupeTargetReadable(actor, existing);
     return existing;
@@ -191,24 +201,33 @@ export async function updateActivity(actor: LifeActor, id: string, patch: Activi
     if (!isHuman(actor) && current.sourceTokenId !== actor.tokenId) {
       throw forbidden("Agents can only change activities they recorded");
     }
+    assertAgentLeavesVisibility(actor, patch, "an activity");
     const { threadIds, outcomeIds, expectedVersion: _v, ...fields } = patch;
     await assertOwnedRefs(tx, actor, { threadIds, outcomeIds });
+    // Replacing links only touches links the actor can see.
+    const visibility = { in: readableVisibilities(actor) };
     if (threadIds) {
-      await tx.lifeActivityThread.deleteMany({ where: { activityId: id } });
+      await tx.lifeActivityThread.deleteMany({ where: { activityId: id, thread: { visibility } } });
       if (threadIds.length) {
-        await tx.lifeActivityThread.createMany({ data: [...new Set(threadIds)].map((threadId) => ({ activityId: id, threadId })) });
+        await tx.lifeActivityThread.createMany({
+          data: [...new Set(threadIds)].map((threadId) => ({ activityId: id, threadId })),
+          skipDuplicates: true,
+        });
       }
     }
     if (outcomeIds) {
-      await tx.lifeActivityOutcome.deleteMany({ where: { activityId: id } });
+      await tx.lifeActivityOutcome.deleteMany({ where: { activityId: id, outcome: { visibility } } });
       if (outcomeIds.length) {
-        await tx.lifeActivityOutcome.createMany({ data: [...new Set(outcomeIds)].map((outcomeId) => ({ activityId: id, outcomeId })) });
+        await tx.lifeActivityOutcome.createMany({
+          data: [...new Set(outcomeIds)].map((outcomeId) => ({ activityId: id, outcomeId })),
+          skipDuplicates: true,
+        });
       }
     }
     const updated = await tx.lifeActivity.update({
       where: { id },
       data: { ...definedOnly(fields), version: { increment: 1 } },
-      include: activityInclude,
+      include: activityInclude(actor),
     });
     await recordChange(tx, actor, "activity", id, "updated", changedFields(patch));
     return serializeActivity(updated);
@@ -229,11 +248,12 @@ export async function deleteActivity(actor: LifeActor, id: string) {
 
 /* ------------------------------------------------------------------ events */
 
-const eventInclude = {
-  threads: { select: { threadId: true } },
-  domains: { select: { domainId: true } },
-} satisfies Prisma.LifeEventInclude;
-type EventRow = Prisma.LifeEventGetPayload<{ include: typeof eventInclude }>;
+/** Linked thread ids leave out threads the actor cannot see. */
+function eventInclude(actor: LifeActor) {
+  const links = visibleLinks(actor);
+  return { threads: links.threads, domains: links.domains } satisfies Prisma.LifeEventInclude;
+}
+type EventRow = Prisma.LifeEventGetPayload<{ include: ReturnType<typeof eventInclude> }>;
 
 export function serializeEvent(event: EventRow) {
   return {
@@ -241,7 +261,8 @@ export function serializeEvent(event: EventRow) {
     title: event.title,
     description: event.description,
     eventType: event.eventType,
-    timeframe: event.timeframe,
+    /** Effective timeframe: a planned event whose start date has passed reads as historical. */
+    timeframe: effectiveTimeframe(event) as string,
     startDate: event.startDate,
     endDate: event.endDate,
     datePrecision: event.datePrecision,
@@ -267,18 +288,21 @@ export async function listEvents(
   filters: { timeframe?: string; eventType?: string; threadId?: string; domainId?: string; from?: Date; to?: Date },
   page: PageParams,
 ) {
+  await assertThreadVisible(actor, filters.threadId);
+  const now = new Date();
   const rows = await prisma.lifeEvent.findMany({
     where: {
       userId: actor.userId,
       visibility: { in: readableVisibilities(actor) },
       confirmation: { not: "dismissed" },
-      ...(filters.timeframe ? { timeframe: filters.timeframe } : {}),
+      ...(filters.timeframe === "planned" ? plannedEventWhere(now) : {}),
+      ...(filters.timeframe === "historical" ? pastEventWhere(now) : {}),
       ...(filters.eventType ? { eventType: filters.eventType } : {}),
       ...(filters.threadId ? { threads: { some: { threadId: filters.threadId } } } : {}),
       ...(filters.domainId ? { domains: { some: { domainId: filters.domainId } } } : {}),
       ...dateRangeWhere("startDate", filters.from, filters.to),
     },
-    include: eventInclude,
+    include: eventInclude(actor),
     orderBy: [{ startDate: "desc" }, { id: "desc" }],
     ...pageArgs(page),
   });
@@ -289,7 +313,7 @@ export async function listEvents(
 async function findEvent(tx: Tx | typeof prisma, actor: LifeActor, id: string, bypass = false) {
   return tx.lifeEvent.findFirst({
     where: { id, userId: actor.userId, ...(bypass ? {} : { visibility: { in: readableVisibilities(actor) } }) },
-    include: eventInclude,
+    include: eventInclude(actor),
   });
 }
 
@@ -306,7 +330,7 @@ export async function insertEvent(tx: Tx, actor: LifeActor, input: EventCreateIn
       title: input.title,
       description: input.description ?? null,
       eventType: input.eventType ?? "memory",
-      timeframe: input.timeframe ?? (input.startDate > new Date() ? "planned" : "historical"),
+      timeframe: input.timeframe ?? timeframeFor(input.startDate),
       startDate: input.startDate,
       endDate: input.endDate ?? null,
       datePrecision: input.datePrecision ?? "day",
@@ -322,7 +346,7 @@ export async function insertEvent(tx: Tx, actor: LifeActor, input: EventCreateIn
       threads: input.threadIds?.length ? { create: [...new Set(input.threadIds)].map((threadId) => ({ threadId })) } : undefined,
       domains: input.domainIds?.length ? { create: [...new Set(input.domainIds)].map((domainId) => ({ domainId })) } : undefined,
     },
-    include: eventInclude,
+    include: eventInclude(actor),
   });
   if (isHuman(actor) && event.timeframe === "historical") await bumpMeaningful(tx, actor.userId, input.threadIds, input.startDate);
   await recordChange(tx, actor, "event", event.id, "created");
@@ -334,7 +358,7 @@ export async function createEvent(actor: LifeActor, input: EventCreateInput, ide
     if (!input.dedupeKey) return null;
     const existing = await tx.lifeEvent.findUnique({
       where: { userId_dedupeKey: { userId: actor.userId, dedupeKey: input.dedupeKey } },
-      include: eventInclude,
+      include: eventInclude(actor),
     });
     if (existing) assertDedupeTargetReadable(actor, existing);
     return existing;
@@ -369,9 +393,22 @@ export async function createEvent(actor: LifeActor, input: EventCreateInput, ide
 async function applyEventPatch(tx: Tx, actor: LifeActor, id: string, patch: EventPatchInput) {
   const { threadIds, domainIds, expectedVersion: _v, propose: _p, reason: _r, ...fields } = patch;
   await assertOwnedRefs(tx, actor, { threadIds, domainIds });
+  const current = requireFound(await tx.lifeEvent.findFirst({ where: { id, userId: actor.userId } }), "Event");
+  const endDate = fields.endDate === undefined ? current.endDate : fields.endDate;
+  const startDate = fields.startDate ?? current.startDate;
+  if (endDate && endDate < startDate) throw validationError("endDate must not be before startDate");
+  // A new start date re-derives the timeframe unless the patch sets one itself.
+  const timeframe =
+    fields.timeframe ?? (fields.startDate && fields.startDate.getTime() !== current.startDate.getTime() ? timeframeFor(fields.startDate) : undefined);
   if (threadIds) {
-    await tx.lifeEventThread.deleteMany({ where: { eventId: id } });
-    if (threadIds.length) await tx.lifeEventThread.createMany({ data: [...new Set(threadIds)].map((threadId) => ({ eventId: id, threadId })) });
+    // Replacing links only touches links the actor can see.
+    await tx.lifeEventThread.deleteMany({ where: { eventId: id, thread: { visibility: { in: readableVisibilities(actor) } } } });
+    if (threadIds.length) {
+      await tx.lifeEventThread.createMany({
+        data: [...new Set(threadIds)].map((threadId) => ({ eventId: id, threadId })),
+        skipDuplicates: true,
+      });
+    }
   }
   if (domainIds) {
     await tx.lifeEventDomain.deleteMany({ where: { eventId: id } });
@@ -381,10 +418,11 @@ async function applyEventPatch(tx: Tx, actor: LifeActor, id: string, patch: Even
     where: { id },
     data: {
       ...definedOnly(fields),
+      ...(timeframe ? { timeframe } : {}),
       ...(fields.mediaLinks ? { mediaLinks: fields.mediaLinks } : {}),
       version: { increment: 1 },
     },
-    include: eventInclude,
+    include: eventInclude(actor),
   });
   await recordChange(tx, actor, "event", id, "updated", changedFields(patch));
   return serializeEvent(updated);
@@ -396,7 +434,7 @@ export async function updateEvent(actor: LifeActor, id: string, patch: EventPatc
   return transaction(async (tx) => {
     const current = requireFound(await findEvent(tx, actor, id), "Event");
     assertVersion(current, patch.expectedVersion);
-    if (!isHuman(actor) && patch.visibility) throw forbidden("Only you can change who can see an event");
+    assertAgentLeavesVisibility(actor, patch, "an event");
     const decision = await decidePatch({
       tx,
       actor,
@@ -424,9 +462,11 @@ export async function deleteEvent(actor: LifeActor, id: string) {
 
 /* ------------------------------------------------------------- reflections */
 
-type ReflectionRow = Awaited<ReturnType<typeof prisma.lifeReflection.findFirstOrThrow>>;
+const reflectionInclude = { thread: { select: { visibility: true } } } satisfies Prisma.LifeReflectionInclude;
+type ReflectionRow = Prisma.LifeReflectionGetPayload<{ include: typeof reflectionInclude }>;
 
-export function serializeReflection(reflection: ReflectionRow) {
+/** threadId is null for a token that cannot see the reflection's thread. */
+export function serializeReflection(reflection: ReflectionRow, actor: LifeActor) {
   return {
     id: reflection.id,
     body: reflection.body,
@@ -434,7 +474,7 @@ export function serializeReflection(reflection: ReflectionRow) {
     /** "user": the person's own words. "agent": an interpretation, never a fact. */
     authorType: reflection.authorType,
     status: reflection.status,
-    threadId: reflection.threadId,
+    threadId: visibleThreadId(actor, reflection),
     domainId: reflection.domainId,
     periodStart: reflection.periodStart,
     periodEnd: reflection.periodEnd,
@@ -455,6 +495,7 @@ export async function listReflections(
   filters: { threadId?: string; domainId?: string; authorType?: string; status?: string; from?: Date; to?: Date },
   page: PageParams,
 ) {
+  await assertThreadVisible(actor, filters.threadId);
   const rows = await prisma.lifeReflection.findMany({
     where: {
       userId: actor.userId,
@@ -465,21 +506,23 @@ export async function listReflections(
       ...(filters.authorType ? { authorType: filters.authorType } : {}),
       ...dateRangeWhere("createdAt", filters.from, filters.to),
     },
+    include: reflectionInclude,
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     ...pageArgs(page),
   });
   const { items, nextCursor } = toPage(rows, page);
-  return { items: items.map(serializeReflection), nextCursor };
+  return { items: items.map((row) => serializeReflection(row, actor)), nextCursor };
 }
 
 async function findReflection(tx: Tx | typeof prisma, actor: LifeActor, id: string, bypass = false) {
   return tx.lifeReflection.findFirst({
     where: { id, userId: actor.userId, ...(bypass ? {} : { visibility: { in: readableVisibilities(actor) } }) },
+    include: reflectionInclude,
   });
 }
 
 export async function getReflection(actor: LifeActor, id: string) {
-  return serializeReflection(requireFound(await findReflection(prisma, actor, id), "Reflection"));
+  return serializeReflection(requireFound(await findReflection(prisma, actor, id), "Reflection"), actor);
 }
 
 export async function insertReflection(tx: Tx, actor: LifeActor, input: ReflectionCreateInput) {
@@ -502,6 +545,7 @@ export async function insertReflection(tx: Tx, actor: LifeActor, input: Reflecti
       externalId: input.externalId ?? null,
       ...provenance(actor, input.sourceLabel),
     },
+    include: reflectionInclude,
   });
   if (isHuman(actor) && input.threadId) await bumpMeaningful(tx, actor.userId, [input.threadId], reflection.createdAt);
   await recordChange(tx, actor, "reflection", reflection.id, "created");
@@ -518,20 +562,21 @@ async function createReflectionInner(actor: LifeActor, input: ReflectionCreateIn
     resourceType: "reflection",
     load: async (id) => {
       const row = await findReflection(prisma, actor, id, true);
-      return row ? { reflection: serializeReflection(row), deduplicated: false } : null;
+      return row ? { reflection: serializeReflection(row, actor), deduplicated: false } : null;
     },
     create: async (tx) => {
       if (input.externalId) {
         const existing = await tx.lifeReflection.findUnique({
           where: { userId_externalId: { userId: actor.userId, externalId: input.externalId } },
+          include: reflectionInclude,
         });
         if (existing) {
           assertDedupeTargetReadable(actor, existing);
-          return { id: existing.id, value: { reflection: serializeReflection(existing), deduplicated: true } };
+          return { id: existing.id, value: { reflection: serializeReflection(existing, actor), deduplicated: true } };
         }
       }
       const reflection = await insertReflection(tx, actor, input);
-      return { id: reflection.id, value: { reflection: serializeReflection(reflection), deduplicated: false } };
+      return { id: reflection.id, value: { reflection: serializeReflection(reflection, actor), deduplicated: false } };
     },
   });
   return { reflection: value.reflection, created: !replayed && !value.deduplicated, deduplicated: value.deduplicated, replayed };
@@ -545,10 +590,11 @@ export async function createReflection(actor: LifeActor, input: ReflectionCreate
     if (!isUnique(error) || !input.externalId) throw error;
     const existing = await prisma.lifeReflection.findUnique({
       where: { userId_externalId: { userId: actor.userId, externalId: input.externalId } },
+      include: reflectionInclude,
     });
     if (!existing) throw error;
     assertDedupeTargetReadable(actor, existing);
-    return { reflection: serializeReflection(existing), created: false, deduplicated: true, replayed: false };
+    return { reflection: serializeReflection(existing, actor), created: false, deduplicated: true, replayed: false };
   }
 }
 
@@ -560,8 +606,9 @@ export async function updateReflection(actor: LifeActor, id: string, patch: Refl
     if (!isHuman(actor)) {
       if (current.authorType === "user") throw forbidden("Agents cannot edit the person's own reflections");
       if (current.sourceTokenId !== actor.tokenId) throw forbidden("Agents can only revise their own interpretations");
-      if (patch.visibility || patch.important !== undefined) throw forbidden("Only you can change visibility or importance");
+      if (patch.important !== undefined) throw forbidden("Only you can change importance");
     }
+    assertAgentLeavesVisibility(actor, patch, "a reflection");
     await assertOwnedRefs(tx, actor, {
       threadIds: patch.threadId ? [patch.threadId] : undefined,
       domainIds: patch.domainId ? [patch.domainId] : undefined,
@@ -570,9 +617,10 @@ export async function updateReflection(actor: LifeActor, id: string, patch: Refl
     const updated = await tx.lifeReflection.update({
       where: { id },
       data: { ...definedOnly(fields), version: { increment: 1 } },
+      include: reflectionInclude,
     });
     await recordChange(tx, actor, "reflection", id, "updated", changedFields(patch));
-    return serializeReflection(updated);
+    return serializeReflection(updated, actor);
   });
 }
 
@@ -585,18 +633,23 @@ export async function resolveReflection(actor: LifeActor, id: string, action: "d
   return transaction(async (tx) => {
     const current = requireFound(await findReflection(tx, actor, id), "Reflection");
     if (action === "dismiss") {
-      const updated = await tx.lifeReflection.update({ where: { id }, data: { status: "dismissed", version: { increment: 1 } } });
+      const updated = await tx.lifeReflection.update({
+        where: { id },
+        data: { status: "dismissed", version: { increment: 1 } },
+        include: reflectionInclude,
+      });
       await recordChange(tx, actor, "reflection", id, "dismissed", ["status"]);
-      return { reflection: serializeReflection(updated) };
+      return { reflection: serializeReflection(updated, actor) };
     }
     if (action === "confirm") {
       // The person keeps the interpretation. It stays attributed to the agent.
       const updated = await tx.lifeReflection.update({
         where: { id },
         data: { reviewedAt: new Date(), version: { increment: 1 } },
+        include: reflectionInclude,
       });
       await recordChange(tx, actor, "reflection", id, "reviewed", ["reviewedAt"]);
-      return { reflection: serializeReflection(updated) };
+      return { reflection: serializeReflection(updated, actor) };
     }
     if (!correction) throw validationError("A correction needs your own words");
     const replacement = await tx.lifeReflection.create({
@@ -613,11 +666,12 @@ export async function resolveReflection(actor: LifeActor, id: string, action: "d
         supersedesId: current.id,
         reviewedAt: new Date(),
       },
+      include: reflectionInclude,
     });
     await tx.lifeReflection.update({ where: { id }, data: { status: "superseded", version: { increment: 1 } } });
     await recordChange(tx, actor, "reflection", id, "superseded", ["status"]);
     await recordChange(tx, actor, "reflection", replacement.id, "created");
-    return { reflection: serializeReflection(replacement) };
+    return { reflection: serializeReflection(replacement, actor) };
   });
 }
 
@@ -731,15 +785,13 @@ export async function updateReview(
   patch: { title?: string | null; body?: string; answers?: Record<string, string>; visibility?: string; expectedVersion?: number },
 ) {
   return transaction(async (tx) => {
-    const current = requireFound(await tx.lifeReview.findFirst({ where: { id, userId: actor.userId } }), "Review");
+    // A review the actor cannot see is not found, never forbidden.
+    const current = requireFound(await tx.lifeReview.findFirst({ where: { id, userId: actor.userId, ...visibilityFilter(actor) } }), "Review");
     assertVersion(current, patch.expectedVersion);
     if (!isHuman(actor) && (current.authorType === "user" || current.sourceTokenId !== actor.tokenId)) {
       throw forbidden("Agents can only revise reviews they wrote");
     }
-    if (!isHuman(actor) && patch.visibility !== undefined) {
-      throw forbidden("Only the person can change who can see a review");
-    }
-    if (!canReadVisibility(actor, current.visibility)) throw notFound("Review not found");
+    assertAgentLeavesVisibility(actor, patch, "a review");
     const { expectedVersion: _v, ...fields } = patch;
     const updated = await tx.lifeReview.update({ where: { id }, data: { ...definedOnly(fields), version: { increment: 1 } } });
     await recordChange(tx, actor, "review", id, "updated", changedFields(patch));
@@ -749,7 +801,7 @@ export async function updateReview(
 
 export async function deleteReview(actor: LifeActor, id: string) {
   return transaction(async (tx) => {
-    const current = requireFound(await tx.lifeReview.findFirst({ where: { id, userId: actor.userId } }), "Review");
+    const current = requireFound(await tx.lifeReview.findFirst({ where: { id, userId: actor.userId, ...visibilityFilter(actor) } }), "Review");
     assertAgentMayDelete(actor, current, current.authorType === "agent" && current.sourceTokenId === actor.tokenId);
     await tx.lifeReview.delete({ where: { id } });
     await purgeAudit(tx, actor.userId, "review", [id]);

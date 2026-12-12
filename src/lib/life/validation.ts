@@ -18,6 +18,7 @@ import {
   THREAD_TYPES,
   VISIBILITIES,
 } from "@/lib/life/constants";
+import { parseLifeDate } from "@/lib/life/time";
 
 const cuid = z.string().regex(/^[a-z0-9]{20,40}$/i, "Invalid id");
 const text = (max: number) => z.string().trim().max(max);
@@ -32,12 +33,46 @@ export const safeUrl = z
   .url()
   .refine((value) => /^https?:\/\//i.test(value), "Only http and https links are allowed");
 
+/*
+ * Dates are read in the person's time zone. Zod transforms cannot take arguments, so
+ * parseInTimeZone() sets the zone for the duration of one synchronous parse (JavaScript
+ * runs it to completion, so concurrent requests cannot see each other's zone). Outside
+ * it, offset-less values keep JavaScript's own reading.
+ */
+let parseTimeZone: string | null = null;
+
+/** Dates parsed from a calendar value ("2026-12-07", "2026-12", "2026"), not an instant or wall-clock time. */
+const calendarDates = new WeakSet<Date>();
+
+/** True when the date came from a calendar value such as "2026-12-07" rather than a timestamp. */
+export function isCalendarDateInput(date: Date) {
+  return calendarDates.has(date);
+}
+
+/** Parses `data` with `schema`, reading offset-less and date-only strings in `timeZone`. */
+export function parseInTimeZone<T>(schema: z.ZodType<T>, data: unknown, timeZone: string) {
+  const previous = parseTimeZone;
+  parseTimeZone = timeZone;
+  try {
+    return schema.safeParse(data);
+  } finally {
+    parseTimeZone = previous;
+  }
+}
+
 const isoDate = z
   .string()
   .trim()
   .max(40)
-  .refine((value) => !Number.isNaN(new Date(value).getTime()), "Invalid date")
-  .transform((value) => new Date(value));
+  .transform((value, context) => {
+    const parsed = parseLifeDate(value, parseTimeZone);
+    if (!parsed) {
+      context.addIssue({ code: "custom", message: "Invalid date. Use ISO 8601, e.g. 2026-11-03 or 2026-11-03T18:30:00-08:00" });
+      return z.NEVER;
+    }
+    if (parsed.kind === "calendar") calendarDates.add(parsed.date);
+    return parsed.date;
+  });
 const optionalIsoDate = z.preprocess((value) => (value === "" ? null : value), isoDate.nullable().optional());
 
 const ids = (max = 20) => z.array(cuid).max(max);
@@ -147,22 +182,31 @@ export const goalObservationSchema = z.object({
   isEstimate: z.boolean().optional(),
   observedAt: optionalIsoDate,
   sourceLabel: text(80).min(1).optional(),
+  idempotencyKey: text(200).min(1).optional(),
 });
 
 /* ---------------------------------------------------------------- evidence */
 
-export const evidenceCreateSchema = z
-  .object({
-    kind: z.enum(EVIDENCE_KINDS).optional(),
-    title: optionalText(200),
-    url: safeUrl.nullable().optional(),
-    description: optionalText(2000),
-    capturedAt: optionalIsoDate,
-    sourceLabel: text(80).min(1).optional(),
-  })
-  .refine((value) => value.url || value.title || value.description || value.kind === "user_confirmation", {
-    message: "Evidence needs a link, a title or a description",
-  });
+const evidenceFields = z.object({
+  kind: z.enum(EVIDENCE_KINDS).optional(),
+  title: optionalText(200),
+  url: safeUrl.nullable().optional(),
+  description: optionalText(2000),
+  capturedAt: optionalIsoDate,
+  sourceLabel: text(80).min(1).optional(),
+});
+
+const hasEvidenceContent = (value: z.infer<typeof evidenceFields>) =>
+  Boolean(value.url || value.title || value.description || value.kind === "user_confirmation");
+const evidenceContentMessage = { message: "Evidence needs a link, a title or a description" };
+
+/** Evidence attached to an outcome as it is reported. */
+export const evidenceCreateSchema = evidenceFields.refine(hasEvidenceContent, evidenceContentMessage);
+
+/** POST /outcomes/:id/evidence and /goals/:id/evidence, which take an idempotency key. */
+export const evidencePostSchema = evidenceFields
+  .extend({ idempotencyKey: text(200).min(1).optional() })
+  .refine(hasEvidenceContent, evidenceContentMessage);
 
 /* ---------------------------------------------------------------- outcomes */
 
@@ -293,7 +337,7 @@ export const reviewPatchSchema = reviewCreateSchema
 /* ------------------------------------------------------- human resolutions */
 
 export const resolveSchema = z.object({
-  entityType: z.enum(["thread", "outcome", "event", "reflection", "proposal"]),
+  entityType: z.enum(["thread", "goal", "domain", "outcome", "event", "reflection", "proposal"]),
   id: cuid,
   action: z.enum(["confirm", "verify", "dismiss", "accept", "reject", "correct"]),
   /** For "correct" on a reflection: the user's own words replacing the interpretation. */
@@ -306,9 +350,10 @@ export const lifeSettingsPatchSchema = z
   .object({
     aiUsageEnabled: z.boolean().optional(),
     allocationEnabled: z.boolean().optional(),
-    allocationProduction: z.number().int().min(0).max(100).optional(),
-    allocationOptimization: z.number().int().min(0).max(100).optional(),
-    allocationExploration: z.number().int().min(0).max(100).optional(),
+    /** null clears a value; enabling the allocation needs all three, adding up to 100. */
+    allocationProduction: z.number().int().min(0).max(100).nullable().optional(),
+    allocationOptimization: z.number().int().min(0).max(100).nullable().optional(),
+    allocationExploration: z.number().int().min(0).max(100).nullable().optional(),
     reviewsEnabled: z.boolean().optional(),
     inactiveThreadDays: z.number().int().min(7).max(3650).optional(),
     agentsMayDirectlyUpdate: z.boolean().optional(),
@@ -364,6 +409,8 @@ export type ReflectionCreateInput = z.infer<typeof reflectionCreateSchema>;
 export type ReflectionPatchInput = z.infer<typeof reflectionPatchSchema>;
 export type ReviewCreateInput = z.infer<typeof reviewCreateSchema>;
 export type EvidenceCreateInput = z.infer<typeof evidenceCreateSchema>;
+export type EvidencePostInput = z.infer<typeof evidencePostSchema>;
+export type GoalObservationInput = z.infer<typeof goalObservationSchema>;
 export type DomainCreateInput = z.infer<typeof domainCreateSchema>;
 export type DomainPatchInput = z.infer<typeof domainPatchSchema>;
 export type LifeSettingsPatchInput = z.infer<typeof lifeSettingsPatchSchema>;

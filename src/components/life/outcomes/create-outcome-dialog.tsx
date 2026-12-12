@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { OutcomeStatusBadge } from "@/components/life/badges";
 import { formatLifeDate } from "@/components/life/format";
+import { useDiscardGuard } from "@/components/life/writing-guard";
 import { OutcomeForm, type PossibleDuplicate } from "./outcome-form";
 import type { DomainOption, ThreadOption } from "./types";
 
@@ -15,33 +16,49 @@ export function CreateOutcomeDialog({
   domains,
   timeZone,
   onOpenOutcome,
+  defaultThreadIds,
+  label = "Record an outcome",
+  variant = "default",
+  size = "default",
 }: {
   threads: ThreadOption[];
   domains: DomainOption[];
   timeZone: string;
   onOpenOutcome?: (id: string) => void;
+  /** Threads ticked from the start, such as the thread whose page this opens from. */
+  defaultThreadIds?: string[];
+  label?: string;
+  variant?: "default" | "outline";
+  size?: "default" | "sm";
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [formKey, setFormKey] = useState(0);
+  const [dirty, setDirty] = useState(false);
   const [similar, setSimilar] = useState<{ createdTitle: string; items: PossibleDuplicate[] } | null>(null);
+  const guard = useDiscardGuard(dirty && !similar);
+
+  function close() {
+    setOpen(false);
+    setDirty(false);
+    setSimilar(null);
+    setFormKey((key) => key + 1);
+  }
 
   function handleOpenChange(next: boolean) {
-    setOpen(next);
-    if (!next) {
-      setSimilar(null);
-      setFormKey((key) => key + 1);
-    }
+    if (next) return setOpen(true);
+    guard.requestClose(close);
   }
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
-        <Button>
-          <Plus /> Record an outcome
+        <Button variant={variant} size={size}>
+          <Plus /> {label}
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+        {guard.dialog}
         <DialogHeader>
           <DialogTitle className="font-mono">{similar ? "Saved" : "Record an outcome"}</DialogTitle>
           <DialogDescription>
@@ -58,7 +75,7 @@ export function CreateOutcomeDialog({
               <div className="space-y-2">
                 <p>
                   “{similar.createdTitle}” looks similar to {similar.items.length === 1 ? "something" : "a few things"} already
-                  in your ledger. If they are the same, you can keep one and delete the other. If not, there is nothing to do.
+                  among your outcomes. If they are the same, you can keep one and delete the other. If not, there is nothing to do.
                 </p>
                 <ul className="space-y-1.5">
                   {similar.items.map((item) => (
@@ -68,7 +85,7 @@ export function CreateOutcomeDialog({
                           type="button"
                           className="rounded-sm font-medium underline-offset-2 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
                           onClick={() => {
-                            handleOpenChange(false);
+                            close();
                             onOpenOutcome(item.id);
                           }}
                         >
@@ -85,7 +102,7 @@ export function CreateOutcomeDialog({
               </div>
             </div>
             <div className="flex justify-end">
-              <Button onClick={() => handleOpenChange(false)}>Done</Button>
+              <Button onClick={close}>Done</Button>
             </div>
           </div>
         ) : (
@@ -94,14 +111,17 @@ export function CreateOutcomeDialog({
             threads={threads}
             domains={domains}
             timeZone={timeZone}
+            defaultThreadIds={defaultThreadIds}
+            onDirtyChange={setDirty}
             onCancel={() => handleOpenChange(false)}
             onDone={(result) => {
               router.refresh();
+              setDirty(false);
               if (result.kind === "created" && result.possibleDuplicates.length) {
                 setSimilar({ createdTitle: result.outcome.title, items: result.possibleDuplicates });
                 return;
               }
-              handleOpenChange(false);
+              close();
             }}
           />
         )}

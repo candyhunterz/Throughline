@@ -13,7 +13,8 @@ import { listEvents } from "@/lib/life/records";
 import { getPending } from "@/lib/life/pending";
 import { getPeriodSummary } from "@/lib/life/insights";
 import { startOfZonedDay } from "@/lib/life/time";
-import { CONTRIBUTION_LABELS, CURRENT_THREAD_STATUSES, type Contribution } from "@/lib/life/constants";
+import { CURRENT_THREAD_STATUSES } from "@/lib/life/constants";
+import { contributionLabel } from "@/components/life/outcomes/outcome-display";
 import { CreateThreadDialog } from "@/components/life/threads/create-thread-dialog";
 import { SeedDomainsButton } from "@/components/life/threads/seed-domains-button";
 import { cn } from "@/lib/utils";
@@ -24,6 +25,16 @@ const YEAR_MS = 365 * 86_400_000;
 
 function plural(count: number, one: string, many = `${one}s`) {
   return `${count} ${count === 1 ? one : many}`;
+}
+
+/**
+ * Your own time across the week's activities, as far as it is known. Activities without a
+ * time are counted separately, never as zero.
+ */
+function activityTime(activities: { count: number; humanMinutes: number | null; humanMinutesUnknownCount: number }) {
+  if (activities.humanMinutes === null) return activities.count === 1 ? ", time not noted" : ", times not noted";
+  const unknown = activities.humanMinutesUnknownCount;
+  return `, ${formatMinutes(activities.humanMinutes)} of your time where known${unknown ? `, ${unknown} without a time` : ""}`;
 }
 
 export default async function OverviewPage() {
@@ -125,11 +136,7 @@ export default async function OverviewPage() {
   const weekRange = formatDateRange(week.start, new Date(new Date(week.end).getTime() - 1), timeZone);
   const weekLines = [
     week.outcomes.accomplished.length ? `${plural(week.outcomes.accomplished.length, "outcome")} noted` : null,
-    week.activities.count
-      ? `${plural(week.activities.count, "activity", "activities")} logged${
-          week.activities.humanMinutes !== null ? `, about ${formatMinutes(week.activities.humanMinutes)} of your time` : ""
-        }`
-      : null,
+    week.activities.count ? `${plural(week.activities.count, "activity", "activities")} logged${activityTime(week.activities)}` : null,
     week.events.happened.length ? `${plural(week.events.happened.length, "life event")} remembered` : null,
     week.reflections.yours.length ? `${plural(week.reflections.yours.length, "reflection")} written` : null,
     week.threads.started.length ? `${plural(week.threads.started.length, "thread")} started` : null,
@@ -226,7 +233,7 @@ export default async function OverviewPage() {
                     <span className="shrink-0 text-xs text-muted-foreground">
                       {formatLifeDate(outcome.occurredAt, timeZone, outcome.datePrecision)}
                       {outcome.contribution !== "human"
-                        ? ` · ${CONTRIBUTION_LABELS[outcome.contribution as Contribution] ?? outcome.contribution}`
+                        ? ` · ${contributionLabel(outcome.contribution)}`
                         : ""}
                     </span>
                   </li>

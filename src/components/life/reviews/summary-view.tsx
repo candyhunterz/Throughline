@@ -1,16 +1,14 @@
 import Link from "next/link";
-import { BookOpen, CalendarHeart, Feather, Footprints, GitBranch, Leaf, Moon, Sparkles, Trophy } from "lucide-react";
+import { BookOpen, CalendarHeart, Feather, Footprints, GitBranch, Leaf, Moon, Sparkles, Sprout } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { AuthorBadge, OutcomeStatusBadge } from "@/components/life/badges";
 import { SafeMarkdown } from "@/components/life/safe-markdown";
 import { formatLifeDate, formatMinutes, relativeDays } from "@/components/life/format";
 import {
   ACTIVITY_CLASSIFICATION_LABELS,
-  GOAL_STATUS_LABELS,
   REFLECTION_KIND_LABELS,
   THREAD_STATUS_LABELS,
   type ActivityClassification,
-  type GoalStatus,
   type ReflectionKind,
   type ThreadStatus,
 } from "@/lib/life/constants";
@@ -18,6 +16,7 @@ import type { getPeriodSummary } from "@/lib/life/insights";
 import type { listActivities } from "@/lib/life/records";
 import { categoryLabel, ContributionBadge } from "@/components/life/outcomes/outcome-display";
 import { eventTypeLabel } from "@/components/life/timeline/event-type";
+import { goalStatusLabel } from "@/components/life/threads/labels";
 
 type Summary = Awaited<ReturnType<typeof getPeriodSummary>>;
 type Activity = Awaited<ReturnType<typeof listActivities>>["items"][number];
@@ -28,7 +27,7 @@ function Section({
   children,
   count,
 }: {
-  icon: typeof Trophy;
+  icon: typeof Sprout;
   title: string;
   children: React.ReactNode;
   count?: number;
@@ -83,21 +82,22 @@ export function SummaryView({
       ) : null}
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Section icon={Trophy} title="What you accomplished" count={outcomes.accomplished.length}>
+        <Section icon={Sprout} title="What came of it">
           {outcomes.accomplished.length ? (
             <ul className="space-y-2 text-sm">
               {outcomes.accomplished.map((outcome) => (
                 <li key={outcome.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="font-medium">{outcome.title}</span>
+                  <span className="font-medium [overflow-wrap:anywhere]">{outcome.title}</span>
                   <span className="text-xs text-muted-foreground">
-                    {formatLifeDate(outcome.occurredAt, timeZone)} · {categoryLabel(outcome.category)}
+                    {formatLifeDate(outcome.occurredAt, timeZone, (outcome as { datePrecision?: string }).datePrecision)} ·{" "}
+                    {categoryLabel(outcome.category)}
                   </span>
                   <ContributionBadge contribution={outcome.contribution} />
                 </li>
               ))}
             </ul>
           ) : (
-            <Quiet>Nothing recorded as done this {noun}. That is allowed.</Quiet>
+            <Quiet>Nothing noted as having come of this {noun}.</Quiet>
           )}
           {outcomes.planned.length ? (
             <p className="mt-3 text-xs text-muted-foreground">
@@ -156,7 +156,9 @@ export function SummaryView({
                       {activity.effort.humanMinutes !== null
                         ? `${formatMinutes(activity.effort.humanMinutes)}${activity.effort.humanMinutesEstimate ? " (est.)" : ""}`
                         : "time unknown"}{" "}
-                      · {ACTIVITY_CLASSIFICATION_LABELS[activity.classification as ActivityClassification] ?? activity.classification}
+                      {activity.classification !== "unclassified"
+                        ? `· ${ACTIVITY_CLASSIFICATION_LABELS[activity.classification as ActivityClassification] ?? "Not said"}`
+                        : ""}
                     </span>
                   </li>
                 ))}
@@ -253,7 +255,7 @@ export function SummaryView({
               {summary.goals.map((goal) =>
                 goal ? (
                   <li key={`goal-${goal.id}-${String(goal.at)}`}>
-                    Goal “{goal.title}” is now {(GOAL_STATUS_LABELS[goal.status as GoalStatus] ?? goal.status).toLowerCase()}
+                    Goal “{goal.title}” is now {goalStatusLabel(goal.status).toLowerCase()}
                   </li>
                 ) : null,
               )}

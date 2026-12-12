@@ -170,7 +170,7 @@ function DomainDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="font-mono">{domain ? "Edit domain" : "New domain"}</DialogTitle>
-          <DialogDescription>Domains are your own way of grouping threads. They carry no scores.</DialogDescription>
+          <DialogDescription>Domains are your own way of grouping threads.</DialogDescription>
         </DialogHeader>
         <form id={formId} onSubmit={submit}>
           <DomainForm formId={formId} draft={draft} onChange={setDraft} />

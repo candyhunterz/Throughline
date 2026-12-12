@@ -141,6 +141,10 @@ describeWithDb("Life API integration", () => {
     if (!handler) throw new Error(`No ${method} handler for ${route}`);
     const headers = new Headers(options.headers);
     if (auth && "token" in auth) headers.set("authorization", `Bearer ${auth.token}`);
+    // A browser marks its own requests; the session rules refuse a write that carries neither header.
+    if (auth && "session" in auth && !headers.has("origin") && !headers.has("sec-fetch-site")) {
+      headers.set("sec-fetch-site", "same-origin");
+    }
     sessionState.userId = auth && "session" in auth ? auth.session : null;
     const body = options.rawBody ?? (options.body === undefined ? undefined : JSON.stringify(options.body));
     if (body !== undefined) headers.set("content-type", "application/json");
@@ -183,6 +187,17 @@ describeWithDb("Life API integration", () => {
     expect(response.status, JSON.stringify(response.body)).toBe(201);
     return response.body.thread as Json;
   }
+
+  // The person, as a signed-in session resolves them, for calling library functions directly.
+  const personActor = (userId: string): import("@/lib/life/actor").LifeActor => ({
+    userId,
+    actorType: "user",
+    label: null,
+    tokenId: null,
+    canReadSensitive: true,
+    canWriteReviews: true,
+    canReadLearning: true,
+  });
 
   function expectError(response: { status: number; body: Json }, status: number, code: string) {
     expect(response.status, JSON.stringify(response.body)).toBe(status);
@@ -1357,6 +1372,14 @@ describeWithDb("Life API integration", () => {
       await post("activities", agent.auth, { summary: "Play a game", occurredAt: at, classification: "enjoyment", humanMinutes: 300, aiInvolvement: "none" });
       await post("activities", agent.auth, { summary: "Something", occurredAt: at, aiInvolvement: "light" });
 
+      // The allocation is off and empty until the person describes one.
+      const unset = await get("aiUsage", agent.auth, "/api/life/ai-usage?period=monthly&date=2026-05-15");
+      expect(unset.body.allocation).toBeNull();
+      const described = await call("settings", "PATCH", session(ada.id), {
+        body: { allocationEnabled: true, allocationProduction: 70, allocationOptimization: 20, allocationExploration: 10 },
+      });
+      expect(described.status, described.text).toBe(200);
+
       const usage = await get("aiUsage", agent.auth, "/api/life/ai-usage?period=monthly&date=2026-05-15");
       expect(usage.status, usage.text).toBe(200);
       expect(usage.body).toMatchObject({ enabled: false, timeZone: "America/Los_Angeles", range: { start: "2026-05-01T07:00:00.000Z", end: "2026-06-01T07:00:00.000Z" } });
@@ -1758,6 +1781,529 @@ describeWithDb("Life API integration", () => {
       expect((await del("evidence", session(ada.id), evidenceId)).status).toBe(200);
       const afterRemove = await prisma.lifeOutcome.findUniqueOrThrow({ where: { id: outcome.id } });
       expect(afterRemove.version).toBeGreaterThan(afterAdd.version);
+    });
+  });
+
+  /* ------------------------------------------------- review regressions */
+
+  describe("only the person changes visibility", () => {
+    it("refuses an agent's visibility change on every record it may otherwise edit", async () => {
+      const ada = await createTestUser("ada");
+      const agent = await tokenFor(ada.id, ["life:write", "life:sensitive", "life:reviews"]);
+      const activity = await post("activities", agent.auth, { summary: "Glaze test tiles", occurredAt: "2026-05-12T07:00:00Z" });
+      const event = await post("events", agent.auth, { title: "Pottery open day", startDate: "2026-05-12T07:00:00Z" });
+      const reflection = await post("reflections", agent.auth, { body: "Glazing seems calming.", kind: "observation" });
+      const review = await post("reviews", agent.auth, { period: "weekly", periodStart: "2026-05-11T00:00:00Z", body: "A week at the wheel." });
+      const thread = await post("threads", agent.auth, { title: "Throw a teapot" });
+      const outcome = await post("outcomes", agent.auth, outcomeBody({ title: "First lidded jar" }));
+      for (const created of [activity, event, reflection, review, thread, outcome]) expect(created.status, created.text).toBe(201);
+
+      const attempts = [
+        await patch("activity", agent.auth, activity.body.activity.id, { visibility: "sensitive" }),
+        await patch("event", agent.auth, event.body.event.id, { visibility: "sensitive" }),
+        await patch("reflection", agent.auth, reflection.body.reflection.id, { visibility: "sensitive" }),
+        await patch("review", agent.auth, review.body.review.id, { visibility: "sensitive" }),
+        await patch("thread", agent.auth, thread.body.thread.id, { visibility: "sensitive" }),
+        await patch("outcome", agent.auth, outcome.body.outcome.id, { visibility: "sensitive" }),
+      ];
+      for (const response of attempts) expectError(response, 403, "FORBIDDEN");
+      for (const table of ["lifeActivity", "lifeEvent", "lifeReflection", "lifeReview", "lifeThread", "lifeOutcome"] as const) {
+        const delegate = prisma[table] as unknown as { count(args: unknown): Promise<number> };
+        await expect(delegate.count({ where: { userId: ada.id, visibility: { not: "standard" } } })).resolves.toBe(0);
+      }
+      await expect(prisma.lifeChangeProposal.count({ where: { userId: ada.id } })).resolves.toBe(0);
+
+      // The person still can.
+      expect((await patch("activity", session(ada.id), activity.body.activity.id, { visibility: "private" })).status).toBe(200);
+    });
+  });
+
+  describe("single-record deletes leave nothing behind", () => {
+    it("purges idempotency rows for the deleted record so its key cannot replay it", async () => {
+      const ada = await createTestUser("ada");
+      const agent = await tokenFor(ada.id, ["life:write"]);
+      const headers = { "idempotency-key": "kiln-firing-1" };
+      const first = await post("activities", agent.auth, { summary: "Bisque firing", occurredAt: "2026-05-12T07:00:00Z" }, { headers });
+      expect(first.status).toBe(201);
+      await expect(prisma.agentRequest.count({ where: { userId: ada.id, resourceKey: first.body.activity.id } })).resolves.toBe(1);
+
+      expect((await del("activity", session(ada.id), first.body.activity.id)).status).toBe(200);
+      await expect(prisma.agentRequest.count({ where: { userId: ada.id, resourceKey: first.body.activity.id } })).resolves.toBe(0);
+      // The same key now records afresh instead of replaying a deleted record.
+      const again = await post("activities", agent.auth, { summary: "Bisque firing", occurredAt: "2026-05-12T07:00:00Z" }, { headers });
+      expect(again.status, again.text).toBe(201);
+      expect(again.body.activity.id).not.toBe(first.body.activity.id);
+    });
+
+    it("deletes a thread's goals' evidence history, its proposals' history and their idempotency rows", async () => {
+      const ada = await createTestUser("ada");
+      const agent = await tokenFor(ada.id, ["life:write"]);
+      const thread = await createThreadAs(session(ada.id), { title: "Throw a teapot" });
+      const goal = await post("threadGoals", session(ada.id), { title: "Pull a spout" }, { params: { id: thread.id } });
+      expect(goal.status, goal.text).toBe(201);
+      const goalId = goal.body.goal.id;
+      const evidence = await post("goalEvidence", agent.auth, { title: "Photo of the spout", idempotencyKey: "spout-photo" }, { params: { id: goalId } });
+      expect(evidence.status, evidence.text).toBe(201);
+      const observation = await post("goalObservations", agent.auth, { note: "Spout holds its shape", idempotencyKey: "spout-note" }, { params: { id: goalId } });
+      expect(observation.status, observation.text).toBe(201);
+      const proposal = await patch("thread", agent.auth, thread.id, { title: "Throw a tea set" });
+      expect(proposal.status, proposal.text).toBe(202);
+      const proposalId = proposal.body.proposal.id;
+      await expect(prisma.lifeChange.count({ where: { userId: ada.id, entityId: { in: [evidence.body.evidence.id, proposalId] } } })).resolves.toBeGreaterThan(0);
+
+      expect((await del("thread", session(ada.id), thread.id)).status).toBe(200);
+      await expect(
+        prisma.lifeChange.count({ where: { userId: ada.id, entityId: { in: [thread.id, goalId, evidence.body.evidence.id, proposalId] } } }),
+      ).resolves.toBe(0);
+      await expect(prisma.agentRequest.count({ where: { userId: ada.id, endpoint: { startsWith: "life:" } } })).resolves.toBe(0);
+      await expect(prisma.lifeEvidence.count({ where: { userId: ada.id } })).resolves.toBe(0);
+    });
+
+    it("deletes a goal's evidence history with the goal", async () => {
+      const ada = await createTestUser("ada");
+      const thread = await createThreadAs(session(ada.id));
+      const goal = await post("threadGoals", session(ada.id), { title: "Swim 400 m" }, { params: { id: thread.id } });
+      const evidence = await post("goalEvidence", session(ada.id), { title: "Pool log" }, { params: { id: goal.body.goal.id } });
+      expect(evidence.status).toBe(201);
+      expect((await del("goal", session(ada.id), goal.body.goal.id)).status).toBe(200);
+      await expect(prisma.lifeChange.count({ where: { userId: ada.id, entityId: evidence.body.evidence.id } })).resolves.toBe(0);
+    });
+  });
+
+  describe("hidden links, counts and filters", () => {
+    it("leaves hidden threads, outcomes and activities out of links, counts and filters", async () => {
+      const ada = await createTestUser("ada");
+      const auth = session(ada.id);
+      const reader = await tokenFor(ada.id, ["life:read"]);
+      const open = await createThreadAs(auth, { title: "Open studio" });
+      const hidden = await createThreadAs(auth, { title: "Private studio", visibility: "private" });
+      const outcome = await createOutcomeAs(auth, { title: "Sold a bowl", threadIds: [open.id, hidden.id] });
+      await createOutcomeAs(auth, { title: "Private sale", threadIds: [open.id], visibility: "private" });
+      const activity = await post("activities", auth, {
+        summary: "Wedge clay",
+        occurredAt: "2026-05-12T07:00:00Z",
+        threadIds: [open.id, hidden.id],
+        outcomeIds: [outcome.id],
+      });
+      await post("reflections", auth, { body: "Quiet hours help.", threadId: hidden.id });
+
+      const seenOutcome = await get("outcome", reader.auth, undefined, { id: outcome.id });
+      expect(seenOutcome.body.outcome.threadIds).toEqual([open.id]);
+      const seenActivity = await get("activity", reader.auth, undefined, { id: activity.body.activity.id });
+      expect(seenActivity.body.activity.threadIds).toEqual([open.id]);
+      const seenThread = await get("thread", reader.auth, undefined, { id: open.id });
+      expect(seenThread.body.thread.counts.outcomes).toBe(1);
+      const reflections = await get("reflections", reader.auth, "/api/life/reflections");
+      expect(reflections.body.items).toEqual([expect.objectContaining({ threadId: null })]);
+      // The person sees everything.
+      expect((await get("thread", auth, undefined, { id: open.id })).body.thread.counts.outcomes).toBe(2);
+
+      for (const route of ["outcomes", "activities", "events", "reflections"]) {
+        expectError(await get(route, reader.auth, `/api/life/${route}?threadId=${hidden.id}`), 404, "NOT_FOUND");
+      }
+      expectError(await get("timeline", reader.auth, `/api/life/timeline?threadId=${hidden.id}`), 404, "NOT_FOUND");
+    });
+
+    it("keeps a hidden link when an agent replaces the links it can see", async () => {
+      const ada = await createTestUser("ada");
+      const agent = await tokenFor(ada.id, ["life:write"]);
+      const hidden = await createThreadAs(session(ada.id), { title: "Private studio", visibility: "private" });
+      const open = await createThreadAs(session(ada.id), { title: "Open studio" });
+      const activity = await post("activities", agent.auth, { summary: "Trim feet", occurredAt: "2026-05-12T07:00:00Z" });
+      await prisma.lifeActivityThread.create({ data: { activityId: activity.body.activity.id, threadId: hidden.id } });
+      const updated = await patch("activity", agent.auth, activity.body.activity.id, { threadIds: [open.id] });
+      expect(updated.status, updated.text).toBe(200);
+      expect(updated.body.activity.threadIds).toEqual([open.id]);
+      const links = await prisma.lifeActivityThread.findMany({ where: { activityId: activity.body.activity.id } });
+      expect(links.map((link) => link.threadId).sort()).toEqual([hidden.id, open.id].sort());
+    });
+
+    it("returns a linked curriculum's details only to tokens that may read learning data", async () => {
+      const ada = await createTestUser("ada");
+      const curriculum = await importCurriculum(ada.id, { curriculum: { name: "Learn front crawl" }, phases: [] });
+      const thread = await createThreadAs(session(ada.id), { curriculumId: curriculum.id });
+      const lifeOnly = await tokenFor(ada.id, ["life:read"]);
+      const both = await tokenFor(ada.id, ["life:read", "learning:read"]);
+      const plain = await get("thread", lifeOnly.auth, undefined, { id: thread.id });
+      expect(plain.body.thread.curriculumId).toBe(curriculum.id);
+      expect(plain.body.thread.curriculum ?? null).toBeNull();
+      const withLearning = await get("thread", both.auth, undefined, { id: thread.id });
+      expect(withLearning.body.thread.curriculum).toMatchObject({ id: curriculum.id, name: "Learn front crawl" });
+    });
+  });
+
+  describe("agent limits on routine fields and outcome status", () => {
+    it("lets an agent fill empty notes and links but not replace or clear them", async () => {
+      const ada = await createTestUser("ada");
+      const agent = await tokenFor(ada.id, ["life:write"]);
+      const thread = await createThreadAs(session(ada.id), { title: "Throw a teapot" });
+
+      const filled = await patch("thread", agent.auth, thread.id, { notes: "Use the speckled stoneware.", currentFocus: "Spouts" });
+      expect(filled.status, filled.text).toBe(200);
+      const replaced = await patch("thread", agent.auth, thread.id, { notes: "Use porcelain instead." });
+      expect(replaced.status, replaced.text).toBe(202);
+      const cleared = await patch("thread", agent.auth, thread.id, { notes: null });
+      expect(cleared.status, cleared.text).toBe(202);
+      const links = await patch("thread", agent.auth, thread.id, { links: [{ label: "Glaze notes", url: "https://example.test/glaze" }] });
+      expect(links.status, links.text).toBe(200);
+      const clearedLinks = await patch("thread", agent.auth, thread.id, { links: [] });
+      expect(clearedLinks.status, clearedLinks.text).toBe(202);
+      const focus = await patch("thread", agent.auth, thread.id, { currentFocus: "Lids" });
+      expect(focus.status, focus.text).toBe(200);
+      await expect(prisma.lifeThread.findUniqueOrThrow({ where: { id: thread.id } })).resolves.toMatchObject({
+        notes: "Use the speckled stoneware.",
+        currentFocus: "Lids",
+      });
+    });
+
+    it("never lets an agent dismiss an outcome or undo the person's confirmation", async () => {
+      const ada = await createTestUser("ada");
+      const agent = await tokenFor(ada.id, ["life:write"]);
+      const own = await createOutcomeAs(agent.auth, { title: "Glaze firing went well" });
+      expectError(await patch("outcome", agent.auth, own.id, { status: "dismissed" }), 403, "FORBIDDEN");
+      const confirmed = await createOutcomeAs(session(ada.id), { title: "Finished the teapot" });
+      expectError(await patch("outcome", agent.auth, confirmed.id, { status: "reported" }), 403, "FORBIDDEN");
+      expectError(await patch("outcome", agent.auth, confirmed.id, { status: "planned" }), 403, "FORBIDDEN");
+      await expect(prisma.lifeOutcome.findUniqueOrThrow({ where: { id: confirmed.id } })).resolves.toMatchObject({ status: "confirmed" });
+      await expect(prisma.lifeOutcome.findUniqueOrThrow({ where: { id: own.id } })).resolves.toMatchObject({ status: "reported" });
+    });
+
+    it("refuses agent evidence that claims to be the person's confirmation, on every path", async () => {
+      const ada = await createTestUser("ada");
+      const agent = await tokenFor(ada.id, ["life:write"]);
+      const outcome = await createOutcomeAs(agent.auth, { title: "Raku firing", dedupeKey: "raku-1" });
+      const claim = { kind: "user_confirmation", title: "Ada said so" };
+      expectError(await post("outcomeEvidence", agent.auth, claim, { params: { id: outcome.id } }), 403, "FORBIDDEN");
+      expectError(await post("outcomes", agent.auth, outcomeBody({ title: "Another", evidence: [claim] })), 403, "FORBIDDEN");
+      const batch = await post("batch", agent.auth, {
+        items: [{ type: "outcome", data: outcomeBody({ title: "Raku firing", dedupeKey: "raku-1", evidence: [claim] }) }],
+      });
+      expectError(batch, 403, "FORBIDDEN");
+      await expect(prisma.lifeEvidence.count({ where: { userId: ada.id } })).resolves.toBe(0);
+      // The person may record their own confirmation.
+      expect((await post("outcomeEvidence", session(ada.id), claim, { params: { id: outcome.id } })).status).toBe(201);
+    });
+
+    it("records who did the work as unknown when an agent does not say", async () => {
+      const ada = await createTestUser("ada");
+      const agent = await tokenFor(ada.id, ["life:write"]);
+      expect((await createOutcomeAs(agent.auth)).contribution).toBe("unknown");
+      expect((await createOutcomeAs(agent.auth, { contribution: "ai_assisted" })).contribution).toBe("ai_assisted");
+      expect((await createOutcomeAs(session(ada.id))).contribution).toBe("human");
+    });
+  });
+
+  describe("not found before forbidden", () => {
+    it("answers 404 for reviews and evidence the token cannot see", async () => {
+      const ada = await createTestUser("ada");
+      const auth = session(ada.id);
+      const agent = await tokenFor(ada.id, ["life:write", "life:reviews"]);
+      const review = await post("reviews", auth, { period: "weekly", periodStart: "2026-05-11T00:00:00Z", body: "Private week.", visibility: "sensitive" });
+      expect(review.status).toBe(201);
+      expectError(await patch("review", agent.auth, review.body.review.id, { body: "Edited" }), 404, "NOT_FOUND");
+      expectError(await del("review", agent.auth, review.body.review.id), 404, "NOT_FOUND");
+
+      const outcome = await createOutcomeAs(auth, { visibility: "private" });
+      const outcomeEvidence = await post("outcomeEvidence", auth, { title: "Receipt" }, { params: { id: outcome.id } });
+      expectError(await del("evidence", agent.auth, outcomeEvidence.body.evidence.id), 404, "NOT_FOUND");
+
+      const thread = await createThreadAs(auth, { visibility: "private" });
+      const goal = await post("threadGoals", auth, { title: "Hidden goal" }, { params: { id: thread.id } });
+      const goalEvidence = await post("goalEvidence", auth, { title: "Hidden proof" }, { params: { id: goal.body.goal.id } });
+      expectError(await del("evidence", agent.auth, goalEvidence.body.evidence.id), 404, "NOT_FOUND");
+      await expect(prisma.lifeEvidence.count({ where: { userId: ada.id } })).resolves.toBe(2);
+      await expect(prisma.lifeReview.count({ where: { userId: ada.id } })).resolves.toBe(1);
+    });
+  });
+
+  describe("browser session writes", () => {
+    it("refuses a session write from another origin or with no origin information", async () => {
+      const ada = await createTestUser("ada");
+      const evil = await call("threads", "POST", session(ada.id), { body: { title: "x" }, headers: { origin: "https://evil.example" } });
+      expectError(evil, 403, "FORBIDDEN");
+      const forwarded = await call("threads", "POST", session(ada.id), {
+        body: { title: "x" },
+        headers: { origin: "https://evil.example", "x-forwarded-host": "evil.example" },
+      });
+      expectError(forwarded, 403, "FORBIDDEN");
+      const bare = await call("threads", "POST", session(ada.id), { body: { title: "x" }, headers: { "sec-fetch-site": "same-site" } });
+      expectError(bare, 403, "FORBIDDEN");
+      await expect(prisma.lifeThread.count({ where: { userId: ada.id } })).resolves.toBe(0);
+    });
+  });
+
+  describe("change feed paging", () => {
+    it("moves past a page of hidden changes instead of stalling, and continues with changesCursor", async () => {
+      const ada = await createTestUser("ada");
+      const auth = session(ada.id);
+      const reader = await tokenFor(ada.id, ["life:read"]);
+      const start = new Date(Date.now() - 1000).toISOString();
+      for (let index = 0; index < 55; index += 1) {
+        await post("activities", auth, { summary: `Private session ${index}`, occurredAt: "2026-05-12T07:00:00Z", visibility: "private" });
+      }
+      const visible = await post("activities", auth, { summary: "Open studio night", occurredAt: "2026-05-12T07:00:00Z" });
+
+      const first = await get("context", reader.auth, `/api/life/context?since=${start}&limit=1`);
+      expect(first.status, first.text).toBe(200);
+      expect(first.body.changesSince).toMatchObject({ hasMore: true, items: [], nextCursor: expect.any(String) });
+      const second = await get("context", reader.auth, `/api/life/context?changesCursor=${first.body.changesSince.nextCursor}&limit=1`);
+      expect(second.status, second.text).toBe(200);
+      expect(second.body.changesSince.hasMore).toBe(false);
+      expect(second.body.changesSince.items).toEqual([expect.objectContaining({ entityId: visible.body.activity.id, action: "created" })]);
+      // Nothing new: the cursor stays where it is and the feed is empty.
+      const third = await get("context", reader.auth, `/api/life/context?changesCursor=${second.body.changesSince.nextCursor}&limit=1`);
+      expect(third.body.changesSince).toMatchObject({ hasMore: false, items: [], nextCursor: second.body.changesSince.nextCursor });
+
+      // The person sees all 56 changes across two pages, with no repeats.
+      const personFirst = await get("context", auth, `/api/life/context?since=${start}&limit=1`);
+      const personSecond = await get("context", auth, `/api/life/context?changesCursor=${personFirst.body.changesSince.nextCursor}&limit=1`);
+      const ids = [...personFirst.body.changesSince.items, ...personSecond.body.changesSince.items].map((item: Json) => item.id);
+      expect(new Set(ids).size).toBe(56);
+      expectError(await get("context", reader.auth, "/api/life/context?changesCursor=not-a-cursor!"), 400, "VALIDATION_ERROR");
+    });
+  });
+
+  describe("timeline paging", () => {
+    it("pages 130 events that share one date without skipping or repeating", async () => {
+      const ada = await createTestUser("ada");
+      const startDate = new Date("2025-07-04T12:00:00Z");
+      await prisma.lifeEvent.createMany({
+        data: Array.from({ length: 130 }, (_, index) => ({
+          userId: ada.id,
+          title: `Market stall ${index}`,
+          startDate,
+          timeframe: "historical",
+          confirmation: "confirmed",
+          sourceType: "user",
+        })),
+      });
+      const seen: string[] = [];
+      let cursor: string | null = null;
+      let pages = 0;
+      do {
+        const response: { status: number; body: Json; text: string } = await get(
+          "timeline",
+          session(ada.id),
+          `/api/life/timeline?kind=event&limit=50${cursor ? `&cursor=${cursor}` : ""}`,
+        );
+        expect(response.status, response.text).toBe(200);
+        seen.push(...response.body.items.map((item: Json) => item.id));
+        cursor = response.body.nextCursor;
+        pages += 1;
+      } while (cursor && pages < 10);
+      expect(pages).toBe(3);
+      expect(seen).toHaveLength(130);
+      expect(new Set(seen).size).toBe(130);
+    });
+  });
+
+  describe("dates in the person's time zone", () => {
+    it("reads date-only and offset-less dates in the person's zone and keeps instants as given", async () => {
+      const ada = await createTestUser("ada", "America/Los_Angeles");
+      const auth = session(ada.id);
+      expect((await createOutcomeAs(auth, { occurredAt: "2026-05-11" })).occurredAt).toBe("2026-05-11T19:00:00.000Z");
+      expect((await createOutcomeAs(auth, { occurredAt: "2026-05-11T09:00" })).occurredAt).toBe("2026-05-11T16:00:00.000Z");
+      expect((await createOutcomeAs(auth, { occurredAt: "2026-05-11T09:00:00Z" })).occurredAt).toBe("2026-05-11T09:00:00.000Z");
+      const event = await post("events", auth, { title: "Night market", startDate: "2026-05" });
+      expect(event.body.event.startDate).toBe("2026-05-01T19:00:00.000Z");
+      // An evening in Los Angeles still counts in that local day's weekly summary.
+      const summary = await get("summaries", auth, "/api/life/summaries/weekly?date=2026-05-11", { period: "weekly" });
+      expect(summary.body.totals.outcomes.accomplished).toBe(3);
+    });
+  });
+
+  describe("planned events", () => {
+    it("treats a planned event whose date has passed as history everywhere", async () => {
+      const ada = await createTestUser("ada");
+      const auth = session(ada.id);
+      const future = new Date(Date.now() + 30 * 86_400_000).toISOString();
+      const created = await post("events", auth, { title: "Ceramics fair", startDate: future });
+      expect(created.body.event.timeframe).toBe("planned");
+      const moved = await patch("event", auth, created.body.event.id, { startDate: "2026-01-10T12:00:00Z" });
+      expect(moved.status, moved.text).toBe(200);
+      expect(moved.body.event.timeframe).toBe("historical");
+      await expect(prisma.lifeEvent.findUniqueOrThrow({ where: { id: created.body.event.id } })).resolves.toMatchObject({ timeframe: "historical" });
+
+      // A plan left behind by time: stored as planned, read as history.
+      const stale = await prisma.lifeEvent.create({
+        data: { userId: ada.id, title: "Glaze workshop", startDate: new Date(Date.now() - 2 * 86_400_000), timeframe: "planned", confirmation: "confirmed", sourceType: "user" },
+      });
+      const soon = await post("events", auth, { title: "Kiln delivery", startDate: future });
+      expect((await get("event", auth, undefined, { id: stale.id })).body.event.timeframe).toBe("historical");
+      const planned = await get("events", auth, "/api/life/events?timeframe=planned");
+      expect(planned.body.items.map((item: Json) => item.id)).toEqual([soon.body.event.id]);
+      const historical = await get("events", auth, "/api/life/events?timeframe=historical");
+      expect(historical.body.items.map((item: Json) => item.id)).toContain(stale.id);
+
+      const context = await get("context", auth, "/api/life/context");
+      expect(context.body.futurePlans.events.map((item: Json) => item.id)).toEqual([soon.body.event.id]);
+      expect(context.body.historicalFacts.events.map((item: Json) => item.id)).toContain(stale.id);
+
+      const timeline = await get("timeline", auth, "/api/life/timeline?kind=event&includeFuture=true");
+      const staleItem = timeline.body.items.find((item: Json) => item.id === stale.id);
+      expect(staleItem).toMatchObject({ future: false });
+      const summary = await get("summaries", auth, `/api/life/summaries/weekly?date=${stale.startDate.toISOString()}`, { period: "weekly" });
+      expect(summary.body.events.happened.map((item: Json) => item.id)).toContain(stale.id);
+      expect(summary.body.events.planned.map((item: Json) => item.id)).not.toContain(stale.id);
+    });
+  });
+
+  describe("large accounts", () => {
+    it("streams the same export the web app builds, page by page", async () => {
+      const ada = await createTestUser("ada");
+      const auth = session(ada.id);
+      await createThreadAs(auth, { title: "Throw a teapot" });
+      for (let index = 0; index < 5; index += 1) await createOutcomeAs(auth, { title: `Bowl ${index}` });
+      const { exportLifeData, exportLifeDataJson } = await import("@/lib/life/data");
+      const actor = personActor(ada.id);
+      const exportedAt = new Date("2026-12-01T00:00:00Z");
+      let text = "";
+      for await (const chunk of exportLifeDataJson(actor, { pageSize: 2, exportedAt })) text += chunk;
+      expect(text).toBe(JSON.stringify(await exportLifeData(actor, { exportedAt }), null, 2));
+      expect(JSON.parse(text).outcomes).toHaveLength(5);
+
+      const response = await get("exportData", auth, "/api/life/export");
+      expect(response.status).toBe(200);
+      const body = JSON.parse(response.text);
+      expect(body).toMatchObject({ format: "throughline-life-export", version: 1 });
+      expect(body.outcomes).toHaveLength(5);
+      expect(response.text).not.toContain("sourceTokenId");
+    });
+
+    it("deletes everything in batches, and a second run finds nothing left", async () => {
+      const ada = await createTestUser("ada");
+      const auth = session(ada.id);
+      for (let index = 0; index < 5; index += 1) await createOutcomeAs(auth, { title: `Bowl ${index}` });
+      const { deleteAllLifeData } = await import("@/lib/life/data");
+      const actor = personActor(ada.id);
+      const first = await deleteAllLifeData(actor, "delete my life data", { batchSize: 2 });
+      expect(first.counts).toMatchObject({ outcomes: 5, history: 5 });
+      await expect(prisma.lifeOutcome.count({ where: { userId: ada.id } })).resolves.toBe(0);
+      await expect(prisma.lifeChange.count({ where: { userId: ada.id } })).resolves.toBe(0);
+      const second = await deleteAllLifeData(actor, "delete my life data", { batchSize: 2 });
+      expect(Object.values(second.counts).every((count) => count === 0)).toBe(true);
+    });
+
+    it("caps each summary list and reports full counts beside it", async () => {
+      const ada = await createTestUser("ada");
+      const occurredAt = new Date("2026-03-11T12:00:00Z");
+      await prisma.lifeOutcome.createMany({
+        data: Array.from({ length: 205 }, (_, index) => ({
+          userId: ada.id,
+          title: `Mug ${index}`,
+          occurredAt,
+          status: "confirmed",
+          category: "creative",
+          sourceType: "user",
+        })),
+      });
+      const summary = await get("summaries", session(ada.id), "/api/life/summaries/monthly?date=2026-03-11", { period: "monthly" });
+      expect(summary.status, summary.text).toBe(200);
+      expect(summary.body.outcomes.accomplished).toHaveLength(200);
+      expect(summary.body).toMatchObject({ listLimit: 200, truncated: true, totals: { outcomes: { accomplished: 205 } } });
+    });
+  });
+
+  describe("settings", () => {
+    it("creates settings once under concurrent first reads, with the allocation off and empty", async () => {
+      const ada = await createTestUser("ada");
+      const responses = await Promise.all(Array.from({ length: 5 }, () => get("settings", session(ada.id))));
+      for (const response of responses) expect(response.status, response.text).toBe(200);
+      await expect(prisma.lifeSettings.count({ where: { userId: ada.id } })).resolves.toBe(1);
+      expect(responses[0].body.settings.aiAllocation).toMatchObject({ enabled: false, production: null, optimization: null, exploration: null });
+
+      expectError(await call("settings", "PATCH", session(ada.id), { body: { allocationEnabled: true } }), 400, "VALIDATION_ERROR");
+      expectError(
+        await call("settings", "PATCH", session(ada.id), {
+          body: { allocationEnabled: true, allocationProduction: 50, allocationOptimization: 30, allocationExploration: 10 },
+        }),
+        400,
+        "VALIDATION_ERROR",
+      );
+      const ok = await call("settings", "PATCH", session(ada.id), {
+        body: { allocationEnabled: true, allocationProduction: 50, allocationOptimization: 30, allocationExploration: 20 },
+      });
+      expect(ok.status, ok.text).toBe(200);
+      expect(ok.body.settings.aiAllocation).toMatchObject({ enabled: true, production: 50, optimization: 30, exploration: 20 });
+    });
+  });
+
+  describe("agent-created goals and domains", () => {
+    it("waits for the person to confirm or dismiss them", async () => {
+      const ada = await createTestUser("ada");
+      const auth = session(ada.id);
+      const agent = await tokenFor(ada.id, ["life:write"]);
+      const thread = await createThreadAs(auth);
+      const goal = await post("threadGoals", agent.auth, { title: "Swim a mile" }, { params: { id: thread.id } });
+      expect(goal.status, goal.text).toBe(201);
+      expect(goal.body.goal.confirmation).toBe("proposed");
+      const domain = await post("domains", agent.auth, { name: "Open water" });
+      expect(domain.status, domain.text).toBe(201);
+      expect(domain.body.domain.confirmation).toBe("proposed");
+
+      const pending = await get("pending", auth);
+      expect(pending.body.counts).toMatchObject({ goals: 1, domains: 1 });
+      expect(pending.body.goals.map((item: Json) => item.id)).toEqual([goal.body.goal.id]);
+      expect(pending.body.domains.map((item: Json) => item.id)).toEqual([domain.body.domain.id]);
+      expectError(await post("resolve", agent.auth, { entityType: "goal", id: goal.body.goal.id, action: "confirm" }), 403, "FORBIDDEN");
+
+      expect((await post("resolve", auth, { entityType: "goal", id: goal.body.goal.id, action: "confirm" })).status).toBe(200);
+      expect((await post("resolve", auth, { entityType: "domain", id: domain.body.domain.id, action: "dismiss" })).status).toBe(200);
+      await expect(prisma.lifeGoal.findUniqueOrThrow({ where: { id: goal.body.goal.id } })).resolves.toMatchObject({ confirmation: "confirmed" });
+      const dismissed = await prisma.lifeDomain.findUniqueOrThrow({ where: { id: domain.body.domain.id } });
+      expect(dismissed).toMatchObject({ confirmation: "dismissed" });
+      expect(dismissed.archivedAt).not.toBeNull();
+      expect((await get("pending", auth)).body.counts).toMatchObject({ goals: 0, domains: 0 });
+      // A dismissed domain is gone for the agent.
+      const agentDomains = await get("domains", agent.auth);
+      expect(agentDomains.body.items.map((item: Json) => item.id)).not.toContain(domain.body.domain.id);
+    });
+
+    it("files an agent's 'achieved' as a proposal unless the person allows direct updates", async () => {
+      const ada = await createTestUser("ada");
+      const auth = session(ada.id);
+      const agent = await tokenFor(ada.id, ["life:write"]);
+      const thread = await createThreadAs(auth);
+      const goal = await post("threadGoals", auth, { title: "Swim 400 m" }, { params: { id: thread.id } });
+      const proposed = await patch("goal", agent.auth, goal.body.goal.id, { status: "achieved" });
+      expect(proposed.status, proposed.text).toBe(202);
+      await expect(prisma.lifeGoal.findUniqueOrThrow({ where: { id: goal.body.goal.id } })).resolves.toMatchObject({ status: "open" });
+
+      await call("settings", "PATCH", auth, { body: { agentsMayDirectlyUpdate: true } });
+      const applied = await patch("goal", agent.auth, goal.body.goal.id, { status: "achieved" });
+      expect(applied.status, applied.text).toBe(200);
+      await expect(prisma.lifeGoal.findUniqueOrThrow({ where: { id: goal.body.goal.id } })).resolves.toMatchObject({ status: "achieved" });
+    });
+  });
+
+  describe("retry-safe evidence and observations", () => {
+    it("replays evidence and goal observations posted twice with one key", async () => {
+      const ada = await createTestUser("ada");
+      const agent = await tokenFor(ada.id, ["life:write"]);
+      const outcome = await createOutcomeAs(agent.auth);
+      const headers = { "idempotency-key": "trail-photo" };
+      const body = { title: "Summit photo", url: "https://example.test/summit" };
+      const first = await post("outcomeEvidence", agent.auth, body, { params: { id: outcome.id }, headers });
+      const second = await post("outcomeEvidence", agent.auth, body, { params: { id: outcome.id }, headers });
+      expect(first.status, first.text).toBe(201);
+      expect(second.status, second.text).toBe(200);
+      expect(second.body).toMatchObject({ replayed: true, evidence: { id: first.body.evidence.id } });
+      expectError(
+        await post("outcomeEvidence", agent.auth, { ...body, title: "Other" }, { params: { id: outcome.id }, headers }),
+        409,
+        "CONFLICT",
+      );
+      await expect(prisma.lifeEvidence.count({ where: { userId: ada.id } })).resolves.toBe(1);
+
+      const thread = await createThreadAs(session(ada.id));
+      const goal = await post("threadGoals", session(ada.id), { title: "Run 10 km", targetValue: 10, unit: "km" }, { params: { id: thread.id } });
+      const observation = { value: 6, note: "Easy pace", idempotencyKey: "run-6" };
+      const once = await post("goalObservations", agent.auth, observation, { params: { id: goal.body.goal.id } });
+      const twice = await post("goalObservations", agent.auth, observation, { params: { id: goal.body.goal.id } });
+      expect(once.status, once.text).toBe(201);
+      expect(twice.status, twice.text).toBe(200);
+      expect(twice.body.replayed).toBe(true);
+      await expect(prisma.lifeGoalObservation.count({ where: { goalId: goal.body.goal.id } })).resolves.toBe(1);
     });
   });
 });

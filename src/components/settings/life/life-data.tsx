@@ -4,6 +4,7 @@ import { useId, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Download, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { friendlyError } from "@/components/life/friendly-error";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -24,7 +25,7 @@ export function LifeData({ confirmationPhrase }: { confirmationPhrase: string })
   function exportData() {
     startExport(async () => {
       const result = await exportLifeDataAction();
-      if (!result.ok) return void toast.error(result.error);
+      if (!result.ok) return void toast.error(friendlyError(result.error));
       const blob = new Blob([result.data], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
@@ -42,7 +43,7 @@ export function LifeData({ confirmationPhrase }: { confirmationPhrase: string })
     if (!matches) return;
     startDelete(async () => {
       const result = await deleteAllLifeDataAction(typed.trim());
-      if (!result.ok) return void toast.error(result.error);
+      if (!result.ok) return void toast.error(friendlyError(result.error));
       toast.success("Your life data has been deleted");
       setOpen(false);
       setTyped("");

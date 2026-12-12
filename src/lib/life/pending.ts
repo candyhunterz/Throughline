@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { conflict, validationError } from "@/lib/api/errors";
 import type { LifeActor } from "@/lib/life/actor";
 import { isHuman, readableVisibilities, requireHuman } from "@/lib/life/actor";
+import { effectiveTimeframe, visibleThreadId } from "@/lib/life/common";
 import { recordChange, requireFound, transaction } from "@/lib/life/db";
 import { applyGoalPatch, applyThreadPatch } from "@/lib/life/threads";
 import { applyOutcomePatch, confirmOutcome } from "@/lib/life/outcomes";
@@ -15,7 +16,7 @@ import { eventPatchSchema, goalPatchSchema, outcomePatchSchema, threadPatchSchem
 
 export async function getPending(actor: LifeActor) {
   const visible = { in: readableVisibilities(actor) };
-  const [outcomes, threads, events, interpretations, proposals] = await Promise.all([
+  const [outcomes, threads, events, interpretations, proposals, goals, domains] = await Promise.all([
     prisma.lifeOutcome.findMany({
       where: { userId: actor.userId, status: "reported", visibility: visible },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -49,7 +50,15 @@ export async function getPending(actor: LifeActor) {
       where: { userId: actor.userId, authorType: "agent", status: "active", reviewedAt: null, visibility: visible },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: 100,
-      select: { id: true, body: true, kind: true, threadId: true, sourceLabel: true, createdAt: true },
+      select: {
+        id: true,
+        body: true,
+        kind: true,
+        threadId: true,
+        thread: { select: { visibility: true } },
+        sourceLabel: true,
+        createdAt: true,
+      },
     }),
     prisma.lifeChangeProposal.findMany({
       // A proposal's patch carries field values, so an agent sees only the proposals it filed,
@@ -58,8 +67,22 @@ export async function getPending(actor: LifeActor) {
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: 100,
     }),
+    prisma.lifeGoal.findMany({
+      where: { userId: actor.userId, confirmation: "proposed", thread: { visibility: visible } },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: 100,
+      select: { id: true, kind: true, title: true, threadId: true, targetDate: true, sourceLabel: true, createdAt: true },
+    }),
+    prisma.lifeDomain.findMany({
+      where: { userId: actor.userId, confirmation: "proposed" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: 100,
+      select: { id: true, name: true, description: true, color: true, icon: true, sourceLabel: true, createdAt: true },
+    }),
   ]);
 
+  const total =
+    outcomes.length + threads.length + events.length + interpretations.length + proposals.length + goals.length + domains.length;
   return {
     counts: {
       outcomes: outcomes.length,
@@ -67,35 +90,58 @@ export async function getPending(actor: LifeActor) {
       events: events.length,
       interpretations: interpretations.length,
       proposals: proposals.length,
-      total: outcomes.length + threads.length + events.length + interpretations.length + proposals.length,
+      goals: goals.length,
+      domains: domains.length,
+      total,
     },
     outcomes: outcomes.map(({ _count, ...outcome }) => ({ ...outcome, evidenceCount: _count.evidence })),
     threads,
-    events,
-    interpretations,
+    events: events.map((event) => ({ ...event, timeframe: effectiveTimeframe(event) })),
+    interpretations: interpretations.map(({ thread, ...item }) => ({
+      ...item,
+      threadId: visibleThreadId(actor, { threadId: item.threadId, thread }),
+    })),
     proposals: proposals.map(serializeProposal),
+    goals,
+    domains,
   };
 }
 
 export async function countPending(userId: string) {
-  const [outcomes, threads, events, interpretations, proposals] = await Promise.all([
+  const counts = await Promise.all([
     prisma.lifeOutcome.count({ where: { userId, status: "reported" } }),
     prisma.lifeThread.count({ where: { userId, confirmation: "proposed" } }),
     prisma.lifeEvent.count({ where: { userId, confirmation: "proposed" } }),
     prisma.lifeReflection.count({ where: { userId, authorType: "agent", status: "active", reviewedAt: null } }),
     prisma.lifeChangeProposal.count({ where: { userId, status: "pending" } }),
+    prisma.lifeGoal.count({ where: { userId, confirmation: "proposed" } }),
+    prisma.lifeDomain.count({ where: { userId, confirmation: "proposed" } }),
   ]);
-  return outcomes + threads + events + interpretations + proposals;
+  return counts.reduce((sum, count) => sum + count, 0);
 }
 
-async function setConfirmation(actor: LifeActor, entityType: "thread" | "event", id: string, confirmation: "confirmed" | "dismissed") {
+type Confirmable = "thread" | "event" | "goal" | "domain";
+
+async function setConfirmation(actor: LifeActor, entityType: Confirmable, id: string, confirmation: "confirmed" | "dismissed") {
   return transaction(async (tx) => {
+    const where = { id, userId: actor.userId };
+    const data = { confirmation, version: { increment: 1 } };
     if (entityType === "thread") {
-      requireFound(await tx.lifeThread.findFirst({ where: { id, userId: actor.userId } }), "Thread");
-      await tx.lifeThread.update({ where: { id }, data: { confirmation, version: { increment: 1 } } });
+      requireFound(await tx.lifeThread.findFirst({ where }), "Thread");
+      await tx.lifeThread.update({ where: { id }, data });
+    } else if (entityType === "event") {
+      requireFound(await tx.lifeEvent.findFirst({ where }), "Event");
+      await tx.lifeEvent.update({ where: { id }, data });
+    } else if (entityType === "goal") {
+      requireFound(await tx.lifeGoal.findFirst({ where }), "Goal");
+      await tx.lifeGoal.update({ where: { id }, data });
     } else {
-      requireFound(await tx.lifeEvent.findFirst({ where: { id, userId: actor.userId } }), "Event");
-      await tx.lifeEvent.update({ where: { id }, data: { confirmation, version: { increment: 1 } } });
+      const domain = requireFound(await tx.lifeDomain.findFirst({ where }), "Domain");
+      // A dismissed suggestion is archived too, so it leaves the domain list and frees its name.
+      await tx.lifeDomain.update({
+        where: { id },
+        data: { ...data, ...(confirmation === "dismissed" ? { archivedAt: domain.archivedAt ?? new Date() } : {}) },
+      });
     }
     await recordChange(tx, actor, entityType, id, confirmation, ["confirmation"]);
     return { id, entityType, confirmation };
@@ -170,7 +216,7 @@ async function resolveProposalInTx(actor: LifeActor, id: string, action: "accept
 }
 
 export type ResolveInput = {
-  entityType: "thread" | "outcome" | "event" | "reflection" | "proposal";
+  entityType: "thread" | "goal" | "domain" | "outcome" | "event" | "reflection" | "proposal";
   id: string;
   action: "confirm" | "verify" | "dismiss" | "accept" | "reject" | "correct";
   correction?: string | null;
@@ -179,6 +225,8 @@ export type ResolveInput = {
 const ALLOWED: Record<ResolveInput["entityType"], ResolveInput["action"][]> = {
   outcome: ["confirm", "verify", "dismiss"],
   thread: ["confirm", "dismiss"],
+  goal: ["confirm", "dismiss"],
+  domain: ["confirm", "dismiss"],
   event: ["confirm", "dismiss"],
   reflection: ["confirm", "correct", "dismiss"],
   proposal: ["accept", "reject"],
@@ -195,6 +243,8 @@ export async function resolvePending(actor: LifeActor, input: ResolveInput) {
       return { outcome: await confirmOutcome(actor, input.id, input.action as "confirm" | "verify" | "dismiss") };
     case "thread":
     case "event":
+    case "goal":
+    case "domain":
       return setConfirmation(actor, input.entityType, input.id, input.action === "confirm" ? "confirmed" : "dismissed");
     case "reflection":
       return resolveReflection(actor, input.id, input.action as "confirm" | "correct" | "dismiss", input.correction);

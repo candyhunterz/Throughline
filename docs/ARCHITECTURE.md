@@ -117,13 +117,13 @@ erDiagram
 
 ### LifeSettings
 
-One row per user, created on first read.
+One row per user, created on first read (read first; insert with `ON CONFLICT DO NOTHING` only when missing, so concurrent first reads create one row).
 
 | Field | Default | Meaning |
 | --- | --- | --- |
 | `aiUsageEnabled` | false | Optional AI usage module (adds `aiUsage` to summaries) |
-| `allocationEnabled` | true | Show the described AI allocation |
-| `allocationProduction` / `Optimization` / `Exploration` | 70 / 20 / 10 | A described preference that must sum to 100; enjoyment is never counted |
+| `allocationEnabled` | false | Show the described AI allocation. Turning it on needs all three percentages |
+| `allocationProduction` / `Optimization` / `Exploration` | `null` / `null` / `null` | A described preference: all three `null`, or all three set and summing to 100; enjoyment is never counted. No split is suggested |
 | `reviewsEnabled` | true | UI preference; not enforced by the API |
 | `inactiveThreadDays` | 45 | After this many days without meaningful activity a current thread is listed as "resting" |
 | `agentsMayDirectlyUpdate` | false | When true, agents' non-routine edits apply directly instead of becoming proposals |
@@ -132,7 +132,7 @@ The time zone lives on `User.timeZone` (IANA name, default `UTC`), not here.
 
 ### LifeDomain
 
-The person's own frame for their life (for example "Health & fitness"). `name`, `description`, `color` (`#RRGGBB`), `icon`, `sortOrder`, `archivedAt`, `version`, `sourceType`, `sourceLabel`. No scores, no visibility. Names are unique case-insensitively among non-archived domains (enforced in the service). At most 100 per user. Agents may create a domain; only the person renames, archives, reorders, seeds or deletes them. Linked to threads, outcomes and events through join tables, and to reflections by `domainId`.
+The person's own frame for their life (for example "Health & fitness"). `name`, `description`, `color` (`#RRGGBB`), `icon`, `sortOrder`, `archivedAt`, `confirmation` (`confirmed` default; `proposed` when an agent created it), `version`, `sourceType`, `sourceTokenId`, `sourceLabel`. No scores, no visibility. Names are unique case-insensitively among non-archived domains (enforced in the service). At most 100 per user. Agents may create a domain, which stays `proposed` until the person confirms or dismisses it (dismissing also archives it); only the person renames, archives, reorders, seeds or deletes them. Linked to threads, outcomes and events through join tables, and to reflections by `domainId`.
 
 ### LifeThread
 
@@ -162,7 +162,7 @@ A meaningful result.
 | `title`, `description`, `category` | Categories: `creative_work`, `software`, `skill`, `professional`, `financial`, `personal_milestone`, `experience`, `capability`, `decision`, `time_reclaimed`, `problem_solved` |
 | `occurredAt`, `occurredEndAt`, `datePrecision` | `day`, `month`, `year`, `approximate` |
 | `status` | `planned`, `reported`, `confirmed`, `verified`, `dismissed` |
-| `contribution` | `human`, `collaborative`, `ai_assisted`, `ai` |
+| `contribution` | `human`, `collaborative`, `ai_assisted`, `ai`, `unknown` (not recorded) |
 | `impactKind`, `impactValue`, `impactUnit`, `impactIsEstimate`, `impactIsProjected` | Measured or projected impact; projected and actual are summed separately |
 | `significance`, `reflection` | The person's words |
 | `dedupeKey`, `corroborations` | Deduplication |
@@ -225,7 +225,7 @@ stateDiagram-v2
 
 The diagram shows typical moves; the service accepts any status from any status. Each change sets `statusChangedAt`, sets `archivedAt` when entering `archived` (and clears it otherwise) and writes a `status:<status>` audit entry, which summaries and the timeline read. `exploring`, `active` and `ongoing` count as "current". Agent status changes are proposals unless the thread is the agent's own proposed thread or the person allowed direct updates.
 
-### Confirmation (threads and life events)
+### Confirmation (threads, life events, goals and domains)
 
 ```mermaid
 stateDiagram-v2
@@ -237,7 +237,9 @@ stateDiagram-v2
     dismissed --> confirmed : person confirms
 ```
 
-Only the person resolves (`POST /api/life/pending/resolve`). Context shows only confirmed threads as current facts; proposed ones appear under `unconfirmedClaims`.
+Only the person resolves (`POST /api/life/pending/resolve`). Context shows only confirmed threads, goals and domains as facts; proposed ones appear under `unconfirmedClaims`. Tokens do not see dismissed goals or domains.
+
+**Planned events.** An event is a plan only while `timeframe = 'planned'` and `startDate >= now`. Reads apply that rule (`isPlannedEvent`, `plannedEventWhere`, `pastEventWhere` in `src/lib/life/common.ts`), so a plan whose date has passed is history everywhere without a background job. The stored `timeframe` is derived from `startDate` on create and when a patch changes `startDate` without naming a timeframe.
 
 ### Outcome status
 
@@ -255,7 +257,8 @@ stateDiagram-v2
     dismissed --> confirmed
 ```
 
-- Agents create `planned` or `reported` only. They may never set `confirmed` or `verified` (`403`); they may move their own unconfirmed outcome between `planned`, `reported` and `dismissed`.
+- Agents create `planned` or `reported` only. They may never set `confirmed`, `verified` or `dismissed` (`403`), and never move an outcome with `confirmedAt` back to `planned` or `reported`; they may move their own unconfirmed outcome between `planned` and `reported`.
+- An agent's outcome without a `contribution` is stored as `unknown`; the person's defaults to `human`.
 - `verified` requires at least one piece of evidence. When a verified outcome loses its last evidence it returns to `confirmed`.
 - The person may set any status with `PATCH` (a requested `verified` on creation is stored as `confirmed`).
 - Only `confirmed` and `verified` count as accomplished in summaries and context.
@@ -294,8 +297,10 @@ On accept, the stored patch is validated again with the entity's patch schema an
   - `standard`: sessions and tokens with `life:read`.
   - `sensitive`: sessions and tokens that also hold `life:sensitive`.
   - `private`: sessions only, never tokens, whatever their scopes.
-  Goals follow their thread. Records a token cannot see are `404` and left out of lists, context, summaries, timeline, AI usage and `changesSince`.
-- **Only the person changes visibility** of threads, outcomes, events and reflections.
+  Goals follow their thread. Records a token cannot see are `404` (looked up through the visibility filter first, so never `403`) and left out of lists, context, summaries, timeline, AI usage and `changesSince`. Their ids do not leak through links either: join-row includes are filtered by visibility (`visibleLinks` in `common.ts`), thread and domain counts count visible rows, a reflection's hidden thread reads as `threadId: null`, a list filter on a hidden thread is `404`, and an agent replacing links keeps the hidden ones.
+- **Only the person changes visibility** of any record, through one guard (`assertAgentLeavesVisibility` in `common.ts`) used by every agent patch path.
+- **Session writes are same-origin**: `assertSameOrigin` in `src/lib/life/http.ts` compares `Origin` with the configured app URL (`AUTH_URL`, `NEXTAUTH_URL`, `NEXT_PUBLIC_APP_URL`; the `Host` header only when none is set) and otherwise requires `Sec-Fetch-Site: same-origin|none`. Forwarded-host headers are not trusted.
+- **Bodies are read as a stream** and cut off with `413` as soon as they pass the limit, whatever `Content-Length` says.
 - **Human-only actions**: confirm/verify/dismiss/correct/accept/reject, export, delete all data, settings, domain management other than creation, token management.
 - **Not shared socially**: the friend feed, share links and friend profiles read only learning tables; life tables are not joined into them.
 - **Logs**: unexpected errors log only the error name and code, never request bodies.
@@ -307,7 +312,8 @@ Deliberate limits and open decisions are listed in [API.md, Known gaps](API.md#k
 
 - `User.timeZone` holds an IANA zone name; it defaults to `UTC` (also for every existing user after migration). The person changes it with `PATCH /api/life/settings`.
 - `src/lib/life/time.ts` computes period bounds with `Intl.DateTimeFormat` only (no date library): it reads the wall clock in the zone, finds the Monday-start week, calendar month or calendar year, and converts the local midnights back to UTC instants, re-checking once across daylight-saving changes. Bounds are `[start, end)`.
-- A `date=YYYY-MM-DD` query parameter is read as that calendar day (at local noon) in the person's zone. Timestamps in bodies are absolute instants; a date-only body value is midnight UTC.
+- A `date=YYYY-MM-DD` query parameter is read as that calendar day (at local noon) in the person's zone.
+- Body dates are parsed in the person's zone (`parseLifeDate` in `time.ts`, applied through `parseInTimeZone` while the route's `parseBody` validates): an instant with `Z` or an offset is kept; an offset-less date-time is wall-clock time in the zone; a calendar day, month or year is local noon on that day. Query parameters `from`/`to`/`since` are instants.
 - Summaries, AI usage, timeline year filters and default review end dates use the person's zone and say which zone they used.
 - Context's `windowDays` is a rolling window in absolute time, not calendar days.
 - The cloud server's own time zone never matters, except in the unchanged learning `GET /api/weekly-summary`, which still uses the server's week.
@@ -319,14 +325,14 @@ Deliberate limits and open decisions are listed in [API.md, Known gaps](API.md#k
 | Archive a thread (`status: "archived"`) | Row kept; `archivedAt` set; hidden from default lists and "current" context |
 | Archive a domain (`archived: true`) | Row kept; `archivedAt` set; hidden from default lists and context; its name becomes free again |
 | Dismiss (outcome, thread, event, reflection) | Row kept with `dismissed` status/confirmation; left out of most views |
-| Delete a thread | Row, its domain links, goals (with observations and evidence), its links to outcomes, activities and events, and the audit rows and proposals for the thread and its goals are deleted. Outcomes, activities and events stay; reflections stay with `threadId = null` |
+| Delete a thread | Row, its domain links, goals (with observations and evidence), its links to outcomes, activities and events, and the audit rows, proposals (with the proposals' own audit rows) and idempotency rows for the thread, its goals, their evidence and observations are deleted. Outcomes, activities and events stay; reflections stay with `threadId = null` |
 | Delete a domain | Row and its links deleted; tagged records stay; reflections get `domainId = null` |
 | Delete an outcome | Row, its links and its evidence deleted, with their audit rows and proposals |
-| Delete an activity, event, reflection, review, goal or evidence | Row, links and audit rows deleted. Deleting a reflection that another supersedes clears the pointer |
-| Delete all life data (`DELETE /api/life/data`) | Every life table for the user, the audit trail, proposals, life settings and life idempotency records (`AgentRequest` rows whose endpoint starts with `life:`). Learning data and the account stay |
+| Delete an activity, event, reflection, review, goal or evidence | Row, links, audit rows, proposals and idempotency rows deleted (a goal takes its evidence's and observations' rows with it). Deleting a reflection that another supersedes clears the pointer |
+| Delete all life data (`DELETE /api/life/data`) | Every life table for the user, the audit trail, proposals, life settings and life idempotency records (`AgentRequest` rows whose endpoint starts with `life:`), table by table in batches of 1,000 rows, each committed on its own, settings last. Re-running finishes an interrupted run. Learning data and the account stay |
 | Delete the user | Cascades to everything |
 
-Deletion is a hard delete. Agents may delete only records their own token created, and for threads, outcomes and events only while still unconfirmed.
+Deletion is a hard delete. `purgeAudit` in `db.ts` is the one place single-record deletes clean up: `LifeChange` rows for the ids, their proposals and those proposals' `LifeChange` rows, and `AgentRequest` rows whose `resourceKey` is one of the ids. A batch's `AgentRequest` row stores a JSON list of results rather than one id, so it is kept until all life data is deleted; replaying that batch returns the original ids even if some were deleted since. Agents may delete only records their own token created, and for threads, outcomes and events only while still unconfirmed.
 
 ## Idempotency and deduplication design
 
@@ -338,7 +344,7 @@ Two different problems, two mechanisms:
 2. Otherwise, in one transaction, it inserts the `AgentRequest` row, creates the record and stores the record id in `resourceKey`.
 3. If two requests race, the unique index rejects the second insert and the loser replays the winner.
 
-The endpoint names are `life:threads:create`, `life:goals:create:<threadId>`, `life:outcomes:create`, `life:activities:create`, `life:events:create`, `life:reflections:create`, `life:reviews:create` and `life:batch`. The body hash is a SHA-256 of a stable (key-sorted) serialisation of the *validated* input.
+The endpoint names are `life:threads:create`, `life:goals:create:<threadId>`, `life:outcomes:create`, `life:activities:create`, `life:events:create`, `life:reflections:create`, `life:reviews:create`, `life:evidence:create:outcome:<id>`, `life:evidence:create:goal:<id>`, `life:goals:observe:<goalId>` and `life:batch`. The body hash is a SHA-256 of a stable (key-sorted) serialisation of the *validated* input.
 
 **Deduplication** (the same real-world fact reported more than once, possibly by different agents). Unique indexes `(userId, dedupeKey)` on outcomes, activities and events and `(userId, externalId)` on threads and reflections. The check runs inside the idempotent create, so a retry replays instead of deduplicating again:
 

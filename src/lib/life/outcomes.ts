@@ -1,16 +1,19 @@
 import { prisma } from "@/lib/prisma";
-import { forbidden, notFound, validationError } from "@/lib/api/errors";
+import { forbidden, validationError } from "@/lib/api/errors";
 import type { LifeActor } from "@/lib/life/actor";
 import { isHuman, provenance, readableVisibilities, requireHuman, visibilityFilter } from "@/lib/life/actor";
 import type { OutcomeStatus } from "@/lib/life/constants";
 import {
+  assertAgentLeavesVisibility,
   assertAgentMayDelete,
   assertDedupeTargetReadable,
+  assertThreadVisible,
   bumpMeaningful,
   dateRangeWhere,
   isOwnUnconfirmedClaim,
   pageArgs,
   toPage,
+  visibleLinks,
   type PageParams,
 } from "@/lib/life/common";
 import {
@@ -27,17 +30,21 @@ import {
   type Tx,
 } from "@/lib/life/db";
 import { decidePatch, fileProposal } from "@/lib/life/proposals";
-import type { EvidenceCreateInput, OutcomeCreateInput, OutcomePatchInput } from "@/lib/life/validation";
+import type { EvidenceCreateInput, EvidencePostInput, OutcomeCreateInput, OutcomePatchInput } from "@/lib/life/validation";
 import type { Prisma } from "@/generated/prisma/client";
 
-const outcomeInclude = {
-  threads: { select: { threadId: true } },
-  domains: { select: { domainId: true } },
-  activities: { select: { activityId: true } },
-  evidence: { orderBy: { capturedAt: "desc" } },
-} satisfies Prisma.LifeOutcomeInclude;
+/** Linked thread and activity ids leave out records the actor cannot see. */
+function outcomeInclude(actor: LifeActor) {
+  const links = visibleLinks(actor);
+  return {
+    threads: links.threads,
+    domains: links.domains,
+    activities: links.activities,
+    evidence: { orderBy: { capturedAt: "desc" } },
+  } satisfies Prisma.LifeOutcomeInclude;
+}
 
-type OutcomeRow = Prisma.LifeOutcomeGetPayload<{ include: typeof outcomeInclude }>;
+type OutcomeRow = Prisma.LifeOutcomeGetPayload<{ include: ReturnType<typeof outcomeInclude> }>;
 
 const UNCONFIRMED: OutcomeStatus[] = ["planned", "reported"];
 
@@ -115,6 +122,7 @@ export async function listOutcomes(
   },
   page: PageParams,
 ) {
+  await assertThreadVisible(actor, filters.threadId);
   const where: Prisma.LifeOutcomeWhereInput = {
     userId: actor.userId,
     visibility: { in: readableVisibilities(actor) },
@@ -128,7 +136,7 @@ export async function listOutcomes(
   };
   const rows = await prisma.lifeOutcome.findMany({
     where,
-    include: outcomeInclude,
+    include: outcomeInclude(actor),
     orderBy: [{ occurredAt: "desc" }, { id: "desc" }],
     ...pageArgs(page),
   });
@@ -138,12 +146,12 @@ export async function listOutcomes(
 
 export async function getOutcome(actor: LifeActor, id: string) {
   return serializeOutcome(
-    requireFound(await prisma.lifeOutcome.findFirst({ where: visibleWhere(actor, id), include: outcomeInclude }), "Outcome"),
+    requireFound(await prisma.lifeOutcome.findFirst({ where: visibleWhere(actor, id), include: outcomeInclude(actor) }), "Outcome"),
   );
 }
 
-async function loadOutcome(tx: Tx | typeof prisma, userId: string, id: string) {
-  const outcome = await tx.lifeOutcome.findFirst({ where: { id, userId }, include: outcomeInclude });
+async function loadOutcome(tx: Tx | typeof prisma, actor: LifeActor, id: string) {
+  const outcome = await tx.lifeOutcome.findFirst({ where: { id, userId: actor.userId }, include: outcomeInclude(actor) });
   return outcome ? serializeOutcome(outcome) : null;
 }
 
@@ -182,7 +190,15 @@ export async function findPossibleDuplicates(
   return candidates.filter((candidate) => normalizeTitle(candidate.title) === normalized);
 }
 
+/**
+ * The one place evidence rows are built, so the rule holds for every path (single
+ * evidence, outcome creation, corroboration and batch): only the person can record their
+ * own confirmation as evidence.
+ */
 function evidenceData(actor: LifeActor, userId: string, item: EvidenceCreateInput) {
+  if (item.kind === "user_confirmation" && !isHuman(actor)) {
+    throw forbidden("Only the person can record their own confirmation as evidence");
+  }
   return {
     userId,
     kind: item.kind ?? (item.url ? "url" : "other"),
@@ -225,7 +241,8 @@ export async function insertOutcome(tx: Tx, actor: LifeActor, input: OutcomeCrea
       significance: input.significance ?? null,
       reflection: input.reflection ?? null,
       status,
-      contribution: input.contribution ?? (isHuman(actor) ? "human" : "collaborative"),
+      // An agent that does not say who did the work does not guess: "unknown".
+      contribution: input.contribution ?? (isHuman(actor) ? "human" : "unknown"),
       impactValue: input.impactValue ?? null,
       impactUnit: input.impactUnit ?? null,
       impactKind: input.impactKind ?? null,
@@ -249,7 +266,7 @@ export async function insertOutcome(tx: Tx, actor: LifeActor, input: OutcomeCrea
         ? { create: input.evidence.map((item) => evidenceData(actor, actor.userId, item)) }
         : undefined,
     },
-    include: outcomeInclude,
+    include: outcomeInclude(actor),
   });
   if (status === "confirmed") await bumpMeaningful(tx, actor.userId, input.threadIds, input.occurredAt);
   await recordChange(tx, actor, "outcome", outcome.id, "created");
@@ -261,7 +278,7 @@ export async function insertOutcome(tx: Tx, actor: LifeActor, input: OutcomeCrea
  * a corroboration, attaches any new evidence links, and returns the existing record.
  */
 export async function corroborateOutcome(tx: Tx, actor: LifeActor, existingId: string, input: OutcomeCreateInput) {
-  const existing = requireFound(await loadOutcome(tx, actor.userId, existingId), "Outcome");
+  const existing = requireFound(await loadOutcome(tx, actor, existingId), "Outcome");
   const knownUrls = new Set(existing.evidence.map((item) => item.url).filter(Boolean));
   const fresh = (input.evidence ?? []).filter((item) => !item.url || !knownUrls.has(item.url));
   if (fresh.length) {
@@ -271,7 +288,7 @@ export async function corroborateOutcome(tx: Tx, actor: LifeActor, existingId: s
   }
   await tx.lifeOutcome.update({ where: { id: existingId }, data: { corroborations: { increment: 1 } } });
   await recordChange(tx, actor, "outcome", existingId, "corroborated", fresh.length ? ["evidence"] : []);
-  return requireFound(await loadOutcome(tx, actor.userId, existingId), "Outcome");
+  return requireFound(await loadOutcome(tx, actor, existingId), "Outcome");
 }
 
 export async function createOutcome(
@@ -300,7 +317,7 @@ export async function createOutcome(
       body: input,
       resourceType: "outcome",
       load: async (id) => {
-        const outcome = await loadOutcome(prisma, actor.userId, id);
+        const outcome = await loadOutcome(prisma, actor, id);
         return outcome ? { outcome, deduplicated: false } : null;
       },
       create: async (tx) => {
@@ -338,8 +355,11 @@ async function applyOutcomePatch(tx: Tx, actor: LifeActor, current: { id: string
     const evidence = await tx.lifeEvidence.count({ where: { outcomeId: current.id } });
     if (!evidence) throw validationError("Add evidence before marking an outcome verified");
   }
+  // Replacing links only touches links the actor can see: a token never removes, or
+  // learns of, a link to a thread or activity hidden from it.
+  const visibility = { in: readableVisibilities(actor) };
   if (threadIds) {
-    await tx.lifeOutcomeThread.deleteMany({ where: { outcomeId: current.id } });
+    await tx.lifeOutcomeThread.deleteMany({ where: { outcomeId: current.id, thread: { visibility } } });
     if (threadIds.length) {
       await tx.lifeOutcomeThread.createMany({ data: [...new Set(threadIds)].map((threadId) => ({ outcomeId: current.id, threadId })) });
     }
@@ -351,7 +371,7 @@ async function applyOutcomePatch(tx: Tx, actor: LifeActor, current: { id: string
     }
   }
   if (activityIds) {
-    await tx.lifeActivityOutcome.deleteMany({ where: { outcomeId: current.id } });
+    await tx.lifeActivityOutcome.deleteMany({ where: { outcomeId: current.id, activity: { visibility } } });
     if (activityIds.length) {
       await tx.lifeActivityOutcome.createMany({ data: [...new Set(activityIds)].map((activityId) => ({ outcomeId: current.id, activityId })) });
     }
@@ -360,10 +380,11 @@ async function applyOutcomePatch(tx: Tx, actor: LifeActor, current: { id: string
   const updated = await tx.lifeOutcome.update({
     where: { id: current.id },
     data: { ...definedOnly(fields), ...(becameConfirmed ? { confirmedAt: new Date() } : {}), version: { increment: 1 } },
-    include: outcomeInclude,
+    include: outcomeInclude(actor),
   });
   if (updated.status === "confirmed" || updated.status === "verified") {
-    await bumpMeaningful(tx, actor.userId, updated.threads.map((link) => link.threadId), updated.occurredAt);
+    const linked = await tx.lifeOutcomeThread.findMany({ where: { outcomeId: current.id }, select: { threadId: true } });
+    await bumpMeaningful(tx, actor.userId, linked.map((link) => link.threadId), updated.occurredAt);
   }
   const action = fields.status && fields.status !== current.status ? `status:${fields.status}` : "updated";
   await recordChange(tx, actor, "outcome", current.id, action, changedFields(patch));
@@ -376,11 +397,15 @@ export async function updateOutcome(actor: LifeActor, id: string, patch: Outcome
   return transaction(async (tx) => {
     const current = requireFound(await tx.lifeOutcome.findFirst({ where: visibleWhere(actor, id) }), "Outcome");
     assertVersion(current, patch.expectedVersion);
-    if (!isHuman(actor)) {
+    assertAgentLeavesVisibility(actor, patch, "an outcome");
+    if (!isHuman(actor) && patch.status !== undefined && patch.status !== current.status) {
       if (patch.status === "confirmed" || patch.status === "verified") {
         throw forbidden("Only the person can confirm or verify an outcome");
       }
-      if (patch.visibility) throw forbidden("Only you can change who can see an outcome");
+      if (patch.status === "dismissed") throw forbidden("Only the person can dismiss an outcome");
+      if (current.confirmedAt) {
+        throw forbidden("The person confirmed this outcome; an agent cannot move it back to planned or reported");
+      }
     }
     const decision = await decidePatch({
       tx,
@@ -419,41 +444,72 @@ export async function confirmOutcome(actor: LifeActor, id: string, mode: "confir
   });
 }
 
-export async function addEvidence(actor: LifeActor, target: { outcomeId?: string; goalId?: string }, input: EvidenceCreateInput) {
-  return transaction(async (tx) => {
-    if (target.outcomeId) {
-      requireFound(await tx.lifeOutcome.findFirst({ where: visibleWhere(actor, target.outcomeId), select: { id: true } }), "Outcome");
-    }
-    if (target.goalId) {
-      requireFound(
-        await tx.lifeGoal.findFirst({
-          where: { id: target.goalId, userId: actor.userId, thread: visibilityFilter(actor) },
-          select: { id: true },
-        }),
-        "Goal",
-      );
-    }
-    if (input.kind === "user_confirmation" && !isHuman(actor)) {
-      throw forbidden("Only the person can record their own confirmation as evidence");
-    }
-    const item = await tx.lifeEvidence.create({
-      data: { ...evidenceData(actor, actor.userId, input), outcomeId: target.outcomeId ?? null, goalId: target.goalId ?? null },
-    });
-    await recordChange(tx, actor, "evidence", item.id, "created");
-    if (target.outcomeId) {
-      await tx.lifeOutcome.update({ where: { id: target.outcomeId }, data: { version: { increment: 1 } } });
-      await recordChange(tx, actor, "outcome", target.outcomeId, "evidence_added", ["evidence"]);
-    }
-    return serializeEvidence(item);
+async function insertEvidence(tx: Tx, actor: LifeActor, target: { outcomeId?: string; goalId?: string }, input: EvidenceCreateInput) {
+  if (target.outcomeId) {
+    requireFound(await tx.lifeOutcome.findFirst({ where: visibleWhere(actor, target.outcomeId), select: { id: true } }), "Outcome");
+  }
+  if (target.goalId) {
+    requireFound(
+      await tx.lifeGoal.findFirst({
+        where: { id: target.goalId, userId: actor.userId, thread: visibilityFilter(actor) },
+        select: { id: true },
+      }),
+      "Goal",
+    );
+  }
+  const item = await tx.lifeEvidence.create({
+    data: { ...evidenceData(actor, actor.userId, input), outcomeId: target.outcomeId ?? null, goalId: target.goalId ?? null },
   });
+  await recordChange(tx, actor, "evidence", item.id, "created");
+  if (target.outcomeId) {
+    await tx.lifeOutcome.update({ where: { id: target.outcomeId }, data: { version: { increment: 1 } } });
+    await recordChange(tx, actor, "outcome", target.outcomeId, "evidence_added", ["evidence"]);
+  }
+  return serializeEvidence(item);
+}
+
+/** Evidence visible to the actor: through an outcome it can read or a goal on a thread it can read. */
+function visibleEvidenceWhere(actor: LifeActor, id: string): Prisma.LifeEvidenceWhereInput {
+  const visibility = { in: readableVisibilities(actor) };
+  return { id, userId: actor.userId, OR: [{ outcome: { visibility } }, { goal: { thread: { visibility } } }] };
+}
+
+/** POST /outcomes/:id/evidence and /goals/:id/evidence: retry-safe with an idempotency key. */
+export async function postEvidence(
+  actor: LifeActor,
+  target: { outcomeId?: string; goalId?: string },
+  input: EvidencePostInput,
+  idempotencyKey?: string,
+) {
+  const { idempotencyKey: bodyKey, ...evidence } = input;
+  const targetKey = target.outcomeId ? `outcome:${target.outcomeId}` : `goal:${target.goalId}`;
+  const { value, replayed } = await withIdempotency({
+    actor,
+    endpoint: `life:evidence:create:${targetKey}`,
+    key: bodyKey ?? idempotencyKey,
+    body: evidence,
+    resourceType: "evidence",
+    load: async (id) => {
+      const row = await prisma.lifeEvidence.findFirst({ where: visibleEvidenceWhere(actor, id) });
+      return row ? serializeEvidence(row) : null;
+    },
+    create: async (tx) => {
+      const item = await insertEvidence(tx, actor, target, evidence);
+      return { id: item.id, value: item };
+    },
+  });
+  return { evidence: value, created: !replayed, replayed };
+}
+
+/** Adds evidence from the web app (no idempotency key). */
+export async function addEvidence(actor: LifeActor, target: { outcomeId?: string; goalId?: string }, input: EvidenceCreateInput) {
+  return transaction((tx) => insertEvidence(tx, actor, target, input));
 }
 
 export async function deleteEvidence(actor: LifeActor, id: string) {
   return transaction(async (tx) => {
-    const item = requireFound(await tx.lifeEvidence.findFirst({ where: { id, userId: actor.userId } }), "Evidence");
-    if (item.outcomeId && !(await tx.lifeOutcome.count({ where: visibleWhere(actor, item.outcomeId) }))) {
-      throw notFound("Evidence not found");
-    }
+    // Evidence on an outcome or goal the actor cannot see is not found, never forbidden.
+    const item = requireFound(await tx.lifeEvidence.findFirst({ where: visibleEvidenceWhere(actor, id) }), "Evidence");
     if (!isHuman(actor) && item.sourceTokenId !== actor.tokenId) {
       throw forbidden("Agents can only remove evidence they added");
     }

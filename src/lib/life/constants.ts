@@ -107,13 +107,19 @@ export const OUTCOME_STATUS_LABELS: Record<OutcomeStatus, string> = {
 };
 export const ACCOMPLISHED_OUTCOME_STATUSES: OutcomeStatus[] = ["confirmed", "verified"];
 
-export const CONTRIBUTIONS = ["human", "collaborative", "ai_assisted", "ai"] as const;
+/**
+ * "unknown" is what an agent's report gets when it does not say who did the work, so an
+ * agent never guesses the person's share. An outcome the person records themselves
+ * defaults to "human".
+ */
+export const CONTRIBUTIONS = ["human", "collaborative", "ai_assisted", "ai", "unknown"] as const;
 export type Contribution = (typeof CONTRIBUTIONS)[number];
 export const CONTRIBUTION_LABELS: Record<Contribution, string> = {
   human: "You",
   collaborative: "You and AI together",
   ai_assisted: "AI-assisted",
   ai: "Mostly AI",
+  unknown: "Not recorded",
 };
 
 /** Kinds of measurable impact an outcome can carry (spec section 8). */

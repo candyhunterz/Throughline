@@ -1,14 +1,20 @@
 import {
-  CONTRIBUTION_LABELS,
   EVENT_TYPE_LABELS,
   GOAL_STATUS_LABELS,
-  OUTCOME_CATEGORY_LABELS,
   OUTCOME_STATUS_LABELS,
   REFLECTION_KIND_LABELS,
   THREAD_STATUS_LABELS,
   THREAD_TYPE_LABELS,
   type Visibility,
 } from "@/lib/life/constants";
+import { categoryLabel, contributionLabel, impactKindLabel } from "@/components/life/outcomes/outcome-display";
+
+/** Goal statuses as the UI words them ("Reached" rather than "Achieved"). */
+export const GOAL_STATUS_DISPLAY: Record<string, string> = { ...GOAL_STATUS_LABELS, achieved: "Reached" };
+
+export function goalStatusLabel(status: string) {
+  return GOAL_STATUS_DISPLAY[status] ?? status;
+}
 
 /** Plain explanations of who can see a record. */
 export const VISIBILITY_HELP: Record<Visibility, { label: string; help: string }> = {
@@ -27,7 +33,7 @@ export const FIELD_LABELS: Record<string, string> = {
   significance: "Why it matters",
   desiredOutcomes: "Hoped-for outcomes",
   currentFocus: "Current focus",
-  targetDate: "Target date",
+  targetDate: "Date in mind",
   notes: "Notes",
   links: "Links",
   visibility: "Visibility",
@@ -49,7 +55,7 @@ export const FIELD_LABELS: Record<string, string> = {
   datePrecision: "Date precision",
   reflection: "Reflection",
   contribution: "Who did it",
-  impactValue: "Impact",
+  impactValue: "Impact figure",
   impactUnit: "Impact unit",
   impactKind: "Kind of impact",
   impactIsEstimate: "Impact is an estimate",
@@ -77,11 +83,12 @@ export function fieldLabel(field: string) {
 
 /** Labels for enum-like values, so a proposal reads "Resting" rather than "paused". */
 export function valueLabel(field: string, value: string): string {
+  if (field === "category") return categoryLabel(value);
+  if (field === "contribution") return contributionLabel(value);
+  if (field === "impactKind") return impactKindLabel(value);
   const maps: Record<string, Record<string, string>> = {
-    status: { ...OUTCOME_STATUS_LABELS, ...GOAL_STATUS_LABELS, ...THREAD_STATUS_LABELS },
+    status: { ...OUTCOME_STATUS_LABELS, ...GOAL_STATUS_DISPLAY, ...THREAD_STATUS_LABELS },
     type: THREAD_TYPE_LABELS,
-    category: OUTCOME_CATEGORY_LABELS,
-    contribution: CONTRIBUTION_LABELS,
     eventType: EVENT_TYPE_LABELS,
     kind: { ...REFLECTION_KIND_LABELS, goal: "Goal", milestone: "Milestone" },
     visibility: Object.fromEntries(Object.entries(VISIBILITY_HELP).map(([key, entry]) => [key, entry.label])),
@@ -94,7 +101,7 @@ export function valueLabel(field: string, value: string): string {
 export function describeChange(action: string) {
   if (action.startsWith("status:")) {
     const status = action.slice(7);
-    return `Status set to ${THREAD_STATUS_LABELS[status as keyof typeof THREAD_STATUS_LABELS] ?? GOAL_STATUS_LABELS[status as keyof typeof GOAL_STATUS_LABELS] ?? status}`;
+    return `Status set to ${THREAD_STATUS_LABELS[status as keyof typeof THREAD_STATUS_LABELS] ?? GOAL_STATUS_DISPLAY[status] ?? status}`;
   }
   const labels: Record<string, string> = {
     created: "Added",

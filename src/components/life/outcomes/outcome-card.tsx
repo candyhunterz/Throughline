@@ -47,7 +47,7 @@ export function OutcomeCard({
               type="button"
               onClick={() => onOpen(outcome.id)}
               className={cn(
-                "rounded-sm text-left font-medium leading-snug underline-offset-2 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50",
+                "min-w-0 rounded-sm text-left font-medium leading-snug [overflow-wrap:anywhere] underline-offset-2 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50",
                 outcome.status === "dismissed" && "line-through",
               )}
             >
@@ -65,7 +65,7 @@ export function OutcomeCard({
             {threadNames.length ? (
               <>
                 <span aria-hidden>·</span>
-                <span className="truncate">{threadNames.join(", ")}</span>
+                <span className="min-w-0 [overflow-wrap:anywhere]">{threadNames.join(", ")}</span>
               </>
             ) : null}
           </div>
@@ -93,9 +93,9 @@ export function OutcomeCard({
           {links.length ? (
             <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-label="Evidence">
               {links.slice(0, 3).map((item) => (
-                <li key={item.id} className="inline-flex min-w-0 items-center gap-1">
+                <li key={item.id} className="inline-flex min-w-0 max-w-full items-center gap-1">
                   <Link2 className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
-                  <ExternalLink href={item.url!} className="truncate">
+                  <ExternalLink href={item.url!} className="min-w-0 [overflow-wrap:anywhere]">
                     {item.title || item.url}
                   </ExternalLink>
                 </li>

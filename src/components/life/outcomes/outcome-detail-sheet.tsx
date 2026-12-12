@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, Link2, Pencil, Plus, Repeat, ShieldCheck, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
+import { friendlyError } from "@/components/life/friendly-error";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -27,6 +28,7 @@ import { formatDateRange, formatLifeDate } from "@/components/life/format";
 import { Field, isHttpUrl, NativeSelect } from "./fields";
 import { categoryLabel, ContributionBadge, ImpactLine, outcomeStatusHint } from "./outcome-display";
 import { OutcomeForm } from "./outcome-form";
+import { useDiscardGuard, useReturnFocus } from "@/components/life/writing-guard";
 import type { DomainOption, OutcomeItem, ThreadOption } from "./types";
 
 type Props = {
@@ -38,26 +40,51 @@ type Props = {
   threads: ThreadOption[];
   domains: DomainOption[];
   timeZone: string;
+  /** Open straight into the edit form, so the person can correct fields before confirming. */
+  editOnOpen?: boolean;
 };
 
-export function OutcomeDetailSheet({ outcome, open, onOpenChange, onChange, threads, domains, timeZone }: Props) {
+/** Plain wording for setting an outcome aside, shared with the Waiting for you page. */
+export const DISMISS_OUTCOME_LABEL = "Dismiss";
+export const DISMISS_OUTCOME_HINT = "Didn't happen, or not worth keeping.";
+
+export function OutcomeDetailSheet({ outcome, open, onOpenChange, onChange, threads, domains, timeZone, editOnOpen = false }: Props) {
   const router = useRouter();
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [autoEditedId, setAutoEditedId] = useState<string | null>(null);
+  const [dirty, setDirty] = useState(false);
+  const returnFocus = useReturnFocus();
+  // Opening for a correction goes straight to the form, once per opening.
+  if (editOnOpen && open && outcome && autoEditedId !== outcome.id) {
+    setAutoEditedId(outcome.id);
+    setEditingId(outcome.id);
+  }
   const editing = outcome !== null && editingId === outcome.id;
+  const guard = useDiscardGuard(editing && dirty);
+
+  function stopEditing() {
+    setEditingId(null);
+    setDirty(false);
+  }
 
   return (
     <Sheet
       open={open}
       onOpenChange={(next) => {
-        if (!next) setEditingId(null);
-        onOpenChange(next);
+        if (next) return onOpenChange(true);
+        guard.requestClose(() => {
+          stopEditing();
+          setAutoEditedId(null);
+          onOpenChange(false);
+        });
       }}
     >
-      <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
+      <SheetContent className="w-full overflow-y-auto sm:max-w-xl" {...returnFocus}>
+        {guard.dialog}
         {outcome ? (
           <>
             <SheetHeader className="pr-10">
-              <SheetTitle className="font-mono text-lg leading-snug">{editing ? "Edit outcome" : outcome.title}</SheetTitle>
+              <SheetTitle className="font-mono text-lg leading-snug [overflow-wrap:anywhere]">{editing ? "Edit outcome" : outcome.title}</SheetTitle>
               <SheetDescription>{editing ? "Change anything; nothing here is graded." : outcomeStatusHint(outcome.status)}</SheetDescription>
             </SheetHeader>
             <div className="px-4 pb-8">
@@ -67,9 +94,10 @@ export function OutcomeDetailSheet({ outcome, open, onOpenChange, onChange, thre
                   threads={threads}
                   domains={domains}
                   timeZone={timeZone}
-                  onCancel={() => setEditingId(null)}
+                  onDirtyChange={setDirty}
+                  onCancel={() => guard.requestClose(stopEditing)}
                   onDone={async (result) => {
-                    setEditingId(null);
+                    stopEditing();
                     router.refresh();
                     if (result.kind === "updated" && result.outcome) onChange(outcome.id, result.outcome);
                     else {
@@ -122,6 +150,7 @@ function OutcomeDetailBody({
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const deleteFocus = useReturnFocus();
   const threadById = new Map(threads.map((thread) => [thread.id, thread]));
   const domainById = new Map(domains.map((domain) => [domain.id, domain]));
   const hasEvidence = outcome.evidence.length > 0;
@@ -136,7 +165,7 @@ function OutcomeDetailBody({
   function resolve(action: "confirm" | "verify" | "dismiss", message: string) {
     startTransition(async () => {
       const result = await resolvePendingAction({ entityType: "outcome", id: outcome.id, action });
-      if (!result.ok) return void toast.error(result.error);
+      if (!result.ok) return void toast.error(friendlyError(result.error));
       toast.success(message);
       await refresh();
     });
@@ -145,7 +174,7 @@ function OutcomeDetailBody({
   function markHappened() {
     startTransition(async () => {
       const result = await updateOutcomeAction(outcome.id, { status: "confirmed", expectedVersion: outcome.version });
-      if (!result.ok) return void toast.error(result.error);
+      if (!result.ok) return void toast.error(friendlyError(result.error));
       toast.success("Marked as happened");
       await refresh();
     });
@@ -154,7 +183,7 @@ function OutcomeDetailBody({
   function remove() {
     startTransition(async () => {
       const result = await deleteOutcomeAction(outcome.id);
-      if (!result.ok) return void toast.error(result.error);
+      if (!result.ok) return void toast.error(friendlyError(result.error));
       toast.success("Outcome deleted");
       setConfirmDelete(false);
       onChange(outcome.id, null);
@@ -196,10 +225,19 @@ function OutcomeDetailBody({
             >
               <ShieldCheck /> Verify with evidence
             </Button>
-            <Button size="sm" variant="ghost" onClick={() => resolve("dismiss", "Dismissed")} disabled={isPending}>
-              <X /> Didn&apos;t happen
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => resolve("dismiss", "Dismissed")}
+              disabled={isPending}
+              aria-describedby={`dismiss-hint-${outcome.id}`}
+            >
+              <X /> {DISMISS_OUTCOME_LABEL}
             </Button>
           </div>
+          <p id={`dismiss-hint-${outcome.id}`} className="text-xs text-muted-foreground">
+            {DISMISS_OUTCOME_LABEL}: {DISMISS_OUTCOME_HINT.charAt(0).toLowerCase() + DISMISS_OUTCOME_HINT.slice(1)}
+          </p>
           {!hasEvidence ? (
             <p id={`verify-hint-${outcome.id}`} className="text-xs text-muted-foreground">
               Verifying needs at least one piece of evidence. Add a link below first.
@@ -300,7 +338,7 @@ function OutcomeDetailBody({
       </div>
 
       <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
-        <DialogContent>
+        <DialogContent {...deleteFocus}>
           <DialogHeader>
             <DialogTitle>Delete this outcome?</DialogTitle>
             <DialogDescription>
@@ -360,7 +398,7 @@ function EvidenceSection({
         { outcomeId: outcome.id },
         { kind, title: title.trim() || undefined, url: url.trim() || undefined, description: description.trim() || undefined },
       );
-      if (!result.ok) return void toast.error(result.error);
+      if (!result.ok) return void toast.error(friendlyError(result.error));
       toast.success("Evidence added");
       setTitle("");
       setUrl("");
@@ -373,7 +411,7 @@ function EvidenceSection({
   function remove(evidenceId: string) {
     startTransition(async () => {
       const result = await deleteEvidenceAction(evidenceId);
-      if (!result.ok) return void toast.error(result.error);
+      if (!result.ok) return void toast.error(friendlyError(result.error));
       toast.success("Evidence removed");
       setPendingRemoval(null);
       await onChanged();
@@ -403,13 +441,13 @@ function EvidenceSection({
             <Link2 className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
             <div className="min-w-0 flex-1 space-y-1">
               {item.url ? (
-                <ExternalLink href={item.url} className="break-all">
+                <ExternalLink href={item.url} className="[overflow-wrap:anywhere]">
                   {item.title || item.url}
                 </ExternalLink>
               ) : (
                 <span className="font-medium">{item.title || EVIDENCE_KIND_LABELS[item.kind as EvidenceKind] || item.kind}</span>
               )}
-              {item.description ? <p className="text-muted-foreground">{item.description}</p> : null}
+              {item.description ? <p className="break-words text-muted-foreground">{item.description}</p> : null}
               <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                 <span>{EVIDENCE_KIND_LABELS[item.kind as EvidenceKind] ?? item.kind}</span>
                 <span aria-hidden>·</span>

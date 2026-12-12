@@ -7,12 +7,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   CONTRIBUTIONS,
-  CONTRIBUTION_LABELS,
   OUTCOME_CATEGORIES,
-  OUTCOME_CATEGORY_LABELS,
   OUTCOME_STATUSES,
   OUTCOME_STATUS_LABELS,
 } from "@/lib/life/constants";
+import { categoryLabel, contributionLabel } from "./outcome-display";
 import { Field, NativeSelect } from "./fields";
 import { toQueryString, type OutcomeFilterValues } from "./filters";
 import type { DomainOption, ThreadOption } from "./types";
@@ -54,7 +53,7 @@ export function OutcomeFilters({
             <option value="">Any category</option>
             {OUTCOME_CATEGORIES.map((category) => (
               <option key={category} value={category}>
-                {OUTCOME_CATEGORY_LABELS[category]}
+                {categoryLabel(category)}
               </option>
             ))}
           </NativeSelect>
@@ -68,7 +67,7 @@ export function OutcomeFilters({
             <option value="">Anyone</option>
             {CONTRIBUTIONS.map((contribution) => (
               <option key={contribution} value={contribution}>
-                {CONTRIBUTION_LABELS[contribution]}
+                {contributionLabel(contribution)}
               </option>
             ))}
           </NativeSelect>

@@ -3,8 +3,11 @@ import { requireUser, type ApiUser } from "@/lib/api/auth";
 import { forbidden, validationError } from "@/lib/api/errors";
 import { handleApiError, ok } from "@/lib/api/response";
 import type { ApiTokenScope } from "@/lib/api/scopes";
-import { parseCuid } from "@/lib/api/validation";
+import type { z } from "zod";
+import { parseCuid, parseJsonBody } from "@/lib/api/validation";
 import { actorFromApiUser, type LifeActor } from "@/lib/life/actor";
+import { getUserTimeZone } from "@/lib/life/common";
+import { parseInTimeZone } from "@/lib/life/validation";
 
 type RouteContext = { params: Promise<Record<string, string | string[] | undefined>> };
 
@@ -14,6 +17,13 @@ export type LifeHandlerContext = {
   apiUser: ApiUser;
   params: Record<string, string | string[] | undefined>;
   searchParams: URLSearchParams;
+  /**
+   * Reads and validates the JSON body. Date-only and offset-less date strings are read in
+   * the person's time zone (see parseLifeDate).
+   */
+  parseBody: <T>(schema: z.ZodType<T>, options?: { maxBytes?: number }) => Promise<T>;
+  /** The person's IANA time zone, looked up once per request. */
+  timeZone: () => Promise<string>;
 };
 
 /**
@@ -27,12 +37,23 @@ export function lifeRoute(scope: ApiTokenScope, handler: (context: LifeHandlerCo
       const apiUser = await requireUser(request, scope);
       if (apiUser.authType === "session") assertSameOrigin(request);
       const params = (await context?.params) ?? {};
+      const actor = actorFromApiUser(apiUser);
+      let zone: Promise<string> | null = null;
+      const timeZone = () => (zone ??= getUserTimeZone(actor.userId));
       const result = await handler({
         request,
-        actor: actorFromApiUser(apiUser),
+        actor,
         apiUser,
         params,
         searchParams: new URL(request.url).searchParams,
+        timeZone,
+        parseBody: async <T>(schema: z.ZodType<T>, options: { maxBytes?: number } = {}) => {
+          const zoneName = await timeZone();
+          return parseJsonBody(request, schema, {
+            maxBytes: options.maxBytes,
+            parse: (inner, data) => parseInTimeZone(inner, data, zoneName),
+          });
+        },
       });
       if (result instanceof Response) return result;
       return ok(result);
@@ -44,23 +65,55 @@ export function lifeRoute(scope: ApiTokenScope, handler: (context: LifeHandlerCo
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
+/** The app's own origin when it is configured; otherwise null and the Host header is used. */
+function configuredOrigin() {
+  for (const value of [process.env.AUTH_URL, process.env.NEXTAUTH_URL, process.env.NEXT_PUBLIC_APP_URL]) {
+    if (!value) continue;
+    try {
+      return new URL(value).origin;
+    } catch {
+      // A malformed setting is skipped rather than trusted.
+    }
+  }
+  return null;
+}
+
 /**
  * Browser sessions authenticate with a cookie, so a write must come from this site.
+ *
+ * - `Sec-Fetch-Site: cross-site` is always refused.
+ * - With an `Origin` header, it must equal the app's origin: AUTH_URL, NEXTAUTH_URL or
+ *   NEXT_PUBLIC_APP_URL when one is set, else the request's own `Host`. Forwarded-host
+ *   headers are not trusted, since a client can send them.
+ * - Without an `Origin`, the browser must say `Sec-Fetch-Site: same-origin` or `none`.
+ *   A write with neither header is refused.
+ *
  * Bearer-token requests are not affected.
  */
 export function assertSameOrigin(request: Request) {
   if (SAFE_METHODS.has(request.method.toUpperCase())) return;
-  if (request.headers.get("sec-fetch-site") === "cross-site") throw forbidden("Cross-site request refused");
+  const fetchSite = request.headers.get("sec-fetch-site")?.toLowerCase() ?? null;
+  if (fetchSite === "cross-site") throw forbidden("Cross-site request refused");
   const origin = request.headers.get("origin");
-  if (!origin) return;
-  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
-  let originHost: string | null = null;
-  try {
-    originHost = new URL(origin).host;
-  } catch {
-    originHost = null;
+  if (origin !== null) {
+    let parsed: URL | null = null;
+    try {
+      parsed = new URL(origin);
+    } catch {
+      parsed = null;
+    }
+    if (!parsed || parsed.origin === "null") throw forbidden("Cross-site request refused");
+    const expected = configuredOrigin();
+    if (expected) {
+      if (parsed.origin !== expected) throw forbidden("Cross-site request refused");
+      return;
+    }
+    const host = request.headers.get("host");
+    if (!host || parsed.host !== host) throw forbidden("Cross-site request refused");
+    return;
   }
-  if (!host || originHost !== host) throw forbidden("Cross-site request refused");
+  if (fetchSite === "same-origin" || fetchSite === "none") return;
+  throw forbidden("Cross-site request refused");
 }
 
 export function idParam(params: LifeHandlerContext["params"], name = "id") {

@@ -1,9 +1,11 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { CalendarHeart, Flag, GitBranch, History, Quote, Sprout, Trophy } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { CalendarHeart, Flag, GitBranch, History, Leaf, Quote, Sprout } from "lucide-react";
 import { toast } from "sonner";
+import { friendlyError } from "@/components/life/friendly-error";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -15,7 +17,7 @@ import { THREAD_STATUS_LABELS, type ThreadStatus } from "@/lib/life/constants";
 import { wallClock } from "@/lib/life/time";
 import { OutcomeDetailSheet } from "@/components/life/outcomes/outcome-detail-sheet";
 import { categoryLabel } from "@/components/life/outcomes/outcome-display";
-import type { TimelineFilterValues } from "@/components/life/outcomes/filters";
+import { addressWithoutOpen, type TimelineFilterValues } from "@/components/life/outcomes/filters";
 import type { DomainOption, EventItem, OutcomeItem, ThreadOption, TimelineEntry } from "@/components/life/outcomes/types";
 import { AddEventDialog } from "./add-event-dialog";
 import { EventDetailSheet, toEventItem } from "./event-detail-sheet";
@@ -25,7 +27,7 @@ import { TimelineFilters } from "./timeline-filters";
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 const KIND_ICON = {
-  outcome: Trophy,
+  outcome: Leaf,
   event: CalendarHeart,
   thread_started: Sprout,
   thread_status: GitBranch,
@@ -62,6 +64,7 @@ export function TimelineView({
   initialItems,
   initialCursor,
   filters,
+  openEventId,
   years,
   threads,
   domains,
@@ -70,6 +73,8 @@ export function TimelineView({
   initialItems: TimelineEntry[];
   initialCursor: string | null;
   filters: TimelineFilterValues;
+  /** A life event to open in its detail sheet straight away (from `?open=<id>`). */
+  openEventId?: string;
   years: number[];
   threads: ThreadOption[];
   domains: DomainOption[];
@@ -81,8 +86,10 @@ export function TimelineView({
   const [isLoading, startLoading] = useTransition();
   const [outcome, setOutcome] = useState<OutcomeItem | null>(null);
   const [outcomeOpen, setOutcomeOpen] = useState(false);
+  const router = useRouter();
   const [event, setEvent] = useState<EventItem | null>(null);
-  const [eventOpen, setEventOpen] = useState(false);
+  const [eventOpen, setEventOpen] = useState(Boolean(openEventId));
+  const fetchedOpenId = useRef(false);
   const threadById = useMemo(() => new Map(threads.map((thread) => [thread.id, thread])), [threads]);
   const cursor = pages.length ? pageCursor : initialCursor;
   const filtered = Boolean(filters.year || filters.domain || filters.thread || filters.kind || filters.eventType);
@@ -114,7 +121,7 @@ export function TimelineView({
     };
     startLoading(async () => {
       const result = await loadMoreTimelineAction(params, cursor);
-      if (!result.ok) return void toast.error(result.error);
+      if (!result.ok) return void toast.error(friendlyError(result.error));
       const page = result.data as unknown as { items: TimelineEntry[]; nextCursor: string | null };
       setPages((current) => [...current, ...page.items]);
       setPageCursor(page.nextCursor);
@@ -127,10 +134,29 @@ export function TimelineView({
     void getOutcomeAction(id).then((result) => {
       if (result.ok) setOutcome(result.data as unknown as OutcomeItem);
       else {
-        toast.error(result.error);
+        toast.error(friendlyError(result.error));
         setOutcomeOpen(false);
       }
     });
+  }
+
+  useEffect(() => {
+    if (!openEventId || fetchedOpenId.current) return;
+    fetchedOpenId.current = true;
+    void getEventAction(openEventId).then((result) => {
+      if (result.ok) setEvent(toEventItem(result.data));
+      else {
+        toast.error(friendlyError(result.error));
+        setEventOpen(false);
+      }
+    });
+  }, [openEventId]);
+
+  function handleEventOpenChange(next: boolean) {
+    setEventOpen(next);
+    if (next) return;
+    const address = addressWithoutOpen(window.location.href);
+    if (address) router.replace(address, { scroll: false });
   }
 
   function openEvent(id: string) {
@@ -139,7 +165,7 @@ export function TimelineView({
     void getEventAction(id).then((result) => {
       if (result.ok) setEvent(toEventItem(result.data));
       else {
-        toast.error(result.error);
+        toast.error(friendlyError(result.error));
         setEventOpen(false);
       }
     });
@@ -243,7 +269,7 @@ export function TimelineView({
       <EventDetailSheet
         event={event}
         open={eventOpen}
-        onOpenChange={setEventOpen}
+        onOpenChange={handleEventOpenChange}
         onChange={(id, fresh) => {
           setEvent(fresh);
           setOverrides((current) => ({
@@ -342,7 +368,7 @@ function TimelineCard({
       <div className="flex items-start gap-3">
         <Icon className={cn("mt-0.5 h-4 w-4 shrink-0", item.future ? "text-muted-foreground" : "text-primary")} aria-hidden />
         <div className="min-w-0 flex-1 space-y-1.5">
-          <div className="text-foreground">{title}</div>
+          <div className="text-foreground [overflow-wrap:anywhere]">{title}</div>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
             <time dateTime={item.date}>{formatDateRange(item.date, item.endDate, timeZone, item.datePrecision)}</time>
             {meta ? (
@@ -354,7 +380,7 @@ function TimelineCard({
             {threadTitle && item.kind !== "thread_started" && item.kind !== "thread_status" ? (
               <>
                 <span aria-hidden>·</span>
-                <span className="truncate">{threadTitle}</span>
+                <span className="min-w-0 break-words">{threadTitle}</span>
               </>
             ) : null}
           </div>

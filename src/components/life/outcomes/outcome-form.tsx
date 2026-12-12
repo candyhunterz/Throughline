@@ -1,8 +1,9 @@
 "use client";
 
-import { useId, useState, useTransition } from "react";
+import { useEffect, useId, useState, useTransition } from "react";
 import { Plus, X } from "lucide-react";
 import { toast } from "sonner";
+import { friendlyError } from "@/components/life/friendly-error";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -11,14 +12,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { createOutcomeAction, updateOutcomeAction } from "@/actions/life";
 import {
   CONTRIBUTIONS,
-  CONTRIBUTION_LABELS,
   EVIDENCE_KINDS,
   EVIDENCE_KIND_LABELS,
   IMPACT_KINDS,
-  IMPACT_KIND_LABELS,
   OUTCOME_CATEGORIES,
-  OUTCOME_CATEGORY_LABELS,
 } from "@/lib/life/constants";
+import { categoryLabel, contributionLabel, impactKindLabel } from "./outcome-display";
 import { fromDateInputValue, toDateInputValue } from "@/components/life/format";
 import { Field, isHttpUrl, MultiCheckList, NativeSelect, PrecisionSelect, VisibilitySelect } from "./fields";
 import type { DomainOption, OutcomeItem, ThreadOption } from "./types";
@@ -38,6 +37,8 @@ export function OutcomeForm({
   timeZone,
   onDone,
   onCancel,
+  onDirtyChange,
+  defaultThreadIds,
 }: {
   initial?: OutcomeItem;
   threads: ThreadOption[];
@@ -45,6 +46,10 @@ export function OutcomeForm({
   timeZone: string;
   onDone: (result: OutcomeFormResult) => void;
   onCancel?: () => void;
+  /** Told whether the person has written something that is not saved yet. */
+  onDirtyChange?: (dirty: boolean) => void;
+  /** Threads ticked from the start when recording a new outcome (for example from a thread page). */
+  defaultThreadIds?: string[];
 }) {
   const id = useId();
   const editing = Boolean(initial);
@@ -66,10 +71,27 @@ export function OutcomeForm({
   const [impactUnit, setImpactUnit] = useState(initial?.impact?.unit ?? "");
   const [impactIsEstimate, setImpactIsEstimate] = useState(initial?.impact?.isEstimate ?? false);
   const [impactIsProjected, setImpactIsProjected] = useState(initial?.impact?.isProjected ?? false);
-  const [threadIds, setThreadIds] = useState<string[]>(initial?.threadIds ?? []);
+  const [threadIds, setThreadIds] = useState<string[]>(initial?.threadIds ?? defaultThreadIds ?? []);
   const [domainIds, setDomainIds] = useState<string[]>(initial?.domainIds ?? []);
   const [visibility, setVisibility] = useState(initial?.visibility ?? "standard");
   const [evidence, setEvidence] = useState<EvidenceRow[]>([]);
+
+  // Only the person's own words count as unsaved writing; picking options does not.
+  const dirty = initial
+    ? title !== initial.title ||
+      description !== (initial.description ?? "") ||
+      significance !== (initial.significance ?? "") ||
+      reflection !== (initial.reflection ?? "")
+    : Boolean(
+        title.trim() ||
+          description.trim() ||
+          significance.trim() ||
+          reflection.trim() ||
+          evidence.some((row) => row.url.trim() || row.title.trim()),
+      );
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -108,7 +130,7 @@ export function OutcomeForm({
     startTransition(async () => {
       if (initial) {
         const result = await updateOutcomeAction(initial.id, { ...fields, expectedVersion: initial.version });
-        if (!result.ok) return void toast.error(result.error);
+        if (!result.ok) return void toast.error(friendlyError(result.error));
         toast.success("Outcome updated");
         onDone({ kind: "updated", outcome: result.data as OutcomeItem | null });
         return;
@@ -122,7 +144,7 @@ export function OutcomeForm({
           url: row.url.trim() || undefined,
         })),
       });
-      if (!result.ok) return void toast.error(result.error);
+      if (!result.ok) return void toast.error(friendlyError(result.error));
       toast.success(status === "planned" ? "Plan saved" : "Outcome saved");
       onDone({
         kind: "created",
@@ -187,7 +209,7 @@ export function OutcomeForm({
           <NativeSelect id={`${id}-category`} value={category} onChange={(event) => setCategory(event.target.value)}>
             {OUTCOME_CATEGORIES.map((value) => (
               <option key={value} value={value}>
-                {OUTCOME_CATEGORY_LABELS[value]}
+                {categoryLabel(value)}
               </option>
             ))}
           </NativeSelect>
@@ -196,7 +218,7 @@ export function OutcomeForm({
           <NativeSelect id={`${id}-contribution`} value={contribution} onChange={(event) => setContribution(event.target.value)}>
             {CONTRIBUTIONS.map((value) => (
               <option key={value} value={value}>
-                {CONTRIBUTION_LABELS[value]}
+                {contributionLabel(value)}
               </option>
             ))}
           </NativeSelect>
@@ -242,7 +264,7 @@ export function OutcomeForm({
               <option value="">None</option>
               {IMPACT_KINDS.map((value) => (
                 <option key={value} value={value}>
-                  {IMPACT_KIND_LABELS[value]}
+                  {impactKindLabel(value)}
                 </option>
               ))}
             </NativeSelect>

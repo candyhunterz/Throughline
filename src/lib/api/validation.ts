@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { payloadTooLarge, validationError } from "@/lib/api/errors";
+import { ApiError, payloadTooLarge, validationError } from "@/lib/api/errors";
 
 /** Default JSON body limit. Batch ingestion raises it explicitly. */
 export const DEFAULT_MAX_BODY_BYTES = 256 * 1024;
@@ -20,25 +20,49 @@ export function parseCuid(value: string | undefined | null, name = "id") {
   return value;
 }
 
+/**
+ * Reads a JSON body without ever holding more than `maxBytes` of it: a declared
+ * Content-Length over the limit is refused up front, and the stream is cancelled as soon
+ * as the bytes read pass the limit (a chunked or mis-declared body cannot get around it).
+ */
 export async function readJsonBody(request: Request, maxBytes = DEFAULT_MAX_BODY_BYTES): Promise<unknown> {
   const declared = Number(request.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > maxBytes) {
     throw payloadTooLarge(maxBytes);
   }
 
-  let text: string;
-  try {
-    text = await request.text();
-  } catch {
-    throw validationError("Invalid JSON body");
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  if (request.body) {
+    const reader = request.body.getReader();
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel().catch(() => undefined);
+          throw payloadTooLarge(maxBytes);
+        }
+        chunks.push(value);
+      }
+    } catch (error) {
+      if (error instanceof ApiError) throw error;
+      throw validationError("Invalid JSON body");
+    } finally {
+      reader.releaseLock();
+    }
   }
 
-  if (new TextEncoder().encode(text).byteLength > maxBytes) {
-    throw payloadTooLarge(maxBytes);
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
   }
 
   try {
-    return JSON.parse(text);
+    return JSON.parse(new TextDecoder().decode(bytes));
   } catch {
     throw validationError("Invalid JSON body");
   }
@@ -47,10 +71,15 @@ export async function readJsonBody(request: Request, maxBytes = DEFAULT_MAX_BODY
 export async function parseJsonBody<T>(
   request: Request,
   schema: z.ZodType<T>,
-  options: { maxBytes?: number } = {},
+  options: { maxBytes?: number; parse?: (schema: z.ZodType<T>, data: unknown) => ReturnType<z.ZodType<T>["safeParse"]> } = {},
 ): Promise<T> {
   const body = await readJsonBody(request, options.maxBytes);
-  return parseWithSchema(schema, body);
+  if (!options.parse) return parseWithSchema(schema, body);
+  const parsed = options.parse(schema, body);
+  if (!parsed.success) {
+    throw validationError("Invalid request body", z.treeifyError(parsed.error));
+  }
+  return parsed.data;
 }
 
 export function parseWithSchema<T>(schema: z.ZodType<T>, data: unknown): T {

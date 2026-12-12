@@ -4,6 +4,7 @@ import { useId, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Check, Copy, KeyRound, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { friendlyError } from "@/components/life/friendly-error";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -41,7 +42,7 @@ export function AgentAccess({ tokens, timeZone }: { tokens: TokenRow[]; timeZone
     if (scopes.length === 0) return toast.error("Choose at least one permission");
     startTransition(async () => {
       const result = await createApiTokenAction({ label: label.trim(), scopes });
-      if (!result.ok) return void toast.error(result.error);
+      if (!result.ok) return void toast.error(friendlyError(result.error));
       setCreated({ label: result.data.apiToken.label, token: result.data.token });
       setCopied(false);
       setLabel("");
@@ -64,7 +65,7 @@ export function AgentAccess({ tokens, timeZone }: { tokens: TokenRow[]; timeZone
   function revoke(token: TokenRow) {
     startTransition(async () => {
       const result = await revokeApiTokenAction(token.id);
-      if (!result.ok) return void toast.error(result.error);
+      if (!result.ok) return void toast.error(friendlyError(result.error));
       toast.success(`“${token.label}” can no longer reach your data`);
       setRevoking(null);
       router.refresh();

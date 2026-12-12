@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { conflict, validationError } from "@/lib/api/errors";
 import type { LifeActor } from "@/lib/life/actor";
-import { requireHuman } from "@/lib/life/actor";
+import { isHuman, readableVisibilities, requireHuman } from "@/lib/life/actor";
 import { STARTER_DOMAINS } from "@/lib/life/constants";
 import {
   assertVersion,
@@ -29,6 +29,8 @@ export function serializeDomain(domain: DomainRow, counts?: { threads: number; o
     archived: domain.archivedAt !== null,
     archivedAt: domain.archivedAt,
     version: domain.version,
+    /** "proposed" when an agent added it and the person has not confirmed it. */
+    confirmation: domain.confirmation,
     source: { type: domain.sourceType, label: domain.sourceLabel },
     createdAt: domain.createdAt,
     updatedAt: domain.updatedAt,
@@ -36,17 +38,31 @@ export function serializeDomain(domain: DomainRow, counts?: { threads: number; o
   };
 }
 
+/** Tokens never see a domain suggestion the person dismissed. */
+function domainWhere(actor: LifeActor) {
+  return { userId: actor.userId, ...(isHuman(actor) ? {} : { confirmation: { not: "dismissed" } }) };
+}
+
 export async function listDomains(actor: LifeActor, options: { includeArchived?: boolean } = {}) {
+  // Counts include only threads and outcomes this actor may read.
+  const visibility = { in: readableVisibilities(actor) };
   const domains = await prisma.lifeDomain.findMany({
-    where: { userId: actor.userId, ...(options.includeArchived ? {} : { archivedAt: null }) },
+    where: { ...domainWhere(actor), ...(options.includeArchived ? {} : { archivedAt: null }) },
     orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
-    include: { _count: { select: { threads: true, outcomes: true } } },
+    include: {
+      _count: {
+        select: {
+          threads: { where: { thread: { visibility } } },
+          outcomes: { where: { outcome: { visibility } } },
+        },
+      },
+    },
   });
   return domains.map(({ _count, ...domain }) => serializeDomain(domain, _count));
 }
 
 export async function getDomain(actor: LifeActor, id: string) {
-  const domain = requireFound(await prisma.lifeDomain.findFirst({ where: { id, userId: actor.userId } }), "Domain");
+  const domain = requireFound(await prisma.lifeDomain.findFirst({ where: { id, ...domainWhere(actor) } }), "Domain");
   return serializeDomain(domain);
 }
 
@@ -71,8 +87,11 @@ export async function createDomain(actor: LifeActor, input: DomainCreateInput) {
         color: input.color ?? "#14b8a6",
         icon: input.icon ?? null,
         sortOrder: input.sortOrder ?? count,
+        // An agent's domain is a suggestion until the person confirms it.
+        confirmation: isHuman(actor) ? "confirmed" : "proposed",
         sourceType: actor.actorType,
         sourceLabel: actor.label,
+        sourceTokenId: actor.tokenId,
       },
     });
     await recordChange(tx, actor, "domain", domain.id, "created");

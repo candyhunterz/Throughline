@@ -13,10 +13,10 @@ CREATE TABLE "LifeSettings" (
     "id" TEXT NOT NULL,
     "userId" TEXT NOT NULL,
     "aiUsageEnabled" BOOLEAN NOT NULL DEFAULT false,
-    "allocationEnabled" BOOLEAN NOT NULL DEFAULT true,
-    "allocationProduction" INTEGER NOT NULL DEFAULT 70,
-    "allocationOptimization" INTEGER NOT NULL DEFAULT 20,
-    "allocationExploration" INTEGER NOT NULL DEFAULT 10,
+    "allocationEnabled" BOOLEAN NOT NULL DEFAULT false,
+    "allocationProduction" INTEGER,
+    "allocationOptimization" INTEGER,
+    "allocationExploration" INTEGER,
     "reviewsEnabled" BOOLEAN NOT NULL DEFAULT true,
     "inactiveThreadDays" INTEGER NOT NULL DEFAULT 45,
     "agentsMayDirectlyUpdate" BOOLEAN NOT NULL DEFAULT false,
@@ -37,8 +37,10 @@ CREATE TABLE "LifeDomain" (
     "sortOrder" INTEGER NOT NULL DEFAULT 0,
     "archivedAt" TIMESTAMP(3),
     "version" INTEGER NOT NULL DEFAULT 1,
+    "confirmation" TEXT NOT NULL DEFAULT 'confirmed',
     "sourceType" TEXT NOT NULL DEFAULT 'user',
     "sourceLabel" TEXT,
+    "sourceTokenId" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -104,6 +106,7 @@ CREATE TABLE "LifeGoal" (
     "achievedAt" TIMESTAMP(3),
     "sortOrder" INTEGER NOT NULL DEFAULT 0,
     "version" INTEGER NOT NULL DEFAULT 1,
+    "confirmation" TEXT NOT NULL DEFAULT 'confirmed',
     "sourceType" TEXT NOT NULL DEFAULT 'user',
     "sourceLabel" TEXT,
     "sourceTokenId" TEXT,
@@ -381,6 +384,9 @@ CREATE INDEX "LifeDomain_userId_sortOrder_idx" ON "LifeDomain"("userId", "sortOr
 
 -- CreateIndex
 CREATE INDEX "LifeThread_userId_status_idx" ON "LifeThread"("userId", "status");
+
+-- CreateIndex
+CREATE INDEX "LifeThread_userId_lastMeaningfulAt_idx" ON "LifeThread"("userId", "lastMeaningfulAt");
 
 -- CreateIndex
 CREATE INDEX "LifeThread_curriculumId_idx" ON "LifeThread"("curriculumId");

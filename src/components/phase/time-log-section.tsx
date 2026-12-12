@@ -73,21 +73,22 @@ export function TimeLogSection({ timeLogs, curriculumId, phaseId }: TimeLogSecti
         <Card className="p-4 mb-4">
           <div className="flex items-center justify-between mb-3">
             <span className="text-sm font-medium">New Entry</span>
-            <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => setIsAdding(false)}>
-              <X className="h-4 w-4" />
+            <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => setIsAdding(false)} aria-label="Close new entry">
+              <X className="h-4 w-4" aria-hidden="true" />
             </Button>
           </div>
 
           <form action={handleSubmit} className="space-y-3">
             <div className="space-y-2">
-              <Label className="text-xs">Minutes</Label>
-              <div className="flex flex-wrap gap-2">
+              <Label htmlFor="time-log-minutes" className="text-xs">Minutes</Label>
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Quick minute choices">
                 {QUICK_MINUTES.map((m) => (
                   <Button
                     key={m}
                     type="button"
                     variant={selectedMinutes === m.toString() ? "default" : "outline"}
                     size="sm"
+                    aria-pressed={selectedMinutes === m.toString()}
                     onClick={() => setSelectedMinutes(m.toString())}
                   >
                     {m}m
@@ -95,6 +96,7 @@ export function TimeLogSection({ timeLogs, curriculumId, phaseId }: TimeLogSecti
                 ))}
               </div>
               <Input
+                id="time-log-minutes"
                 type="number"
                 min={1}
                 max={1440}
@@ -144,8 +146,9 @@ export function TimeLogSection({ timeLogs, curriculumId, phaseId }: TimeLogSecti
                 className="h-8 w-8 sm:h-6 sm:w-6 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity shrink-0 ml-auto"
                 onClick={() => handleDelete(log.id)}
                 disabled={isPending}
+                aria-label="Delete this time entry"
               >
-                <Trash2 className="h-3 w-3 text-destructive" />
+                <Trash2 className="h-3 w-3 text-destructive" aria-hidden="true" />
               </Button>
             </div>
           ))}

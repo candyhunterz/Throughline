@@ -25,7 +25,7 @@ export default async function AiUsagePage({
         <EmptyState
           icon={<Cpu className="h-6 w-6" aria-hidden />}
           title="An optional module, turned off"
-          description="When it is on, this page describes how AI-assisted work was spent: production, optimization, exploration and enjoyment, with your own time, AI runtime, agent runs and tokens kept as separate measures. Unknown values stay unknown. You can also describe how you like to divide that effort, as a reflection rather than a target."
+          description="When it is on, this page describes how AI-assisted work was spent: production, optimization, exploration and enjoyment, with your own time, AI runtime, agent runs and tokens kept as separate measures. Unknown values stay unknown. You can also describe how you like to divide that effort, as something to reflect on."
           action={
             <Link href="/settings#life-settings" className={buttonVariants({ variant: "outline" })}>
               Turn it on in settings

@@ -1,9 +1,9 @@
 import { prisma } from "@/lib/prisma";
-import { forbidden } from "@/lib/api/errors";
 import type { LifeActor } from "@/lib/life/actor";
 import { isHuman, provenance, readableVisibilities } from "@/lib/life/actor";
 import type { ThreadStatus } from "@/lib/life/constants";
 import {
+  assertAgentLeavesVisibility,
   assertAgentMayDelete,
   assertDedupeTargetReadable,
   isOwnUnconfirmedClaim,
@@ -17,6 +17,7 @@ import {
   changedFields,
   definedOnly,
   purgeAudit,
+  purgeIdempotency,
   recordChange,
   requireFound,
   transaction,
@@ -24,21 +25,44 @@ import {
   type Tx,
 } from "@/lib/life/db";
 import { decidePatch, fileProposal } from "@/lib/life/proposals";
-import type { GoalCreateInput, GoalPatchInput, ThreadCreateInput, ThreadPatchInput } from "@/lib/life/validation";
+import type {
+  GoalCreateInput,
+  GoalObservationInput,
+  GoalPatchInput,
+  ThreadCreateInput,
+  ThreadPatchInput,
+} from "@/lib/life/validation";
 import type { Prisma } from "@/generated/prisma/client";
 
-/** Fields an agent may keep current without asking: they describe where things stand, not what matters. */
+/**
+ * Fields an agent may keep current without asking: they describe where things stand, not
+ * what matters. currentFocus is always routine. notes and links are routine only while
+ * they are empty: once there is text, an agent's edit to it is a proposal, and an agent
+ * can never clear it directly (see updateThread).
+ */
 export const ROUTINE_THREAD_FIELDS = ["currentFocus", "notes", "links"] as const;
 
-const threadInclude = {
-  domains: { select: { domainId: true } },
-  curriculum: { select: { id: true, name: true, status: true } },
-  _count: { select: { goals: true, outcomes: true, activities: true, events: true, reflections: true } },
-} satisfies Prisma.LifeThreadInclude;
+/** Counts and links respect what the actor may read, so a token never learns of hidden records. */
+function threadInclude(actor: LifeActor) {
+  const visibility = { in: readableVisibilities(actor) };
+  return {
+    domains: { select: { domainId: true } },
+    curriculum: { select: { id: true, name: true, status: true } },
+    _count: {
+      select: {
+        goals: { where: isHuman(actor) ? {} : { confirmation: { not: "dismissed" } } },
+        outcomes: { where: { outcome: { visibility } } },
+        activities: { where: { activity: { visibility } } },
+        events: { where: { event: { visibility } } },
+        reflections: { where: { visibility } },
+      },
+    },
+  } satisfies Prisma.LifeThreadInclude;
+}
 
-type ThreadRow = Prisma.LifeThreadGetPayload<{ include: typeof threadInclude }>;
+type ThreadRow = Prisma.LifeThreadGetPayload<{ include: ReturnType<typeof threadInclude> }>;
 
-export function serializeThread(thread: ThreadRow) {
+export function serializeThread(thread: ThreadRow, actor: LifeActor) {
   return {
     id: thread.id,
     title: thread.title,
@@ -56,7 +80,9 @@ export function serializeThread(thread: ThreadRow) {
     priority: thread.priority,
     confirmation: thread.confirmation,
     domainIds: thread.domains.map((link) => link.domainId),
-    curriculum: thread.curriculum,
+    curriculumId: thread.curriculumId,
+    /** The linked curriculum's name and status need learning:read; otherwise only its id. */
+    curriculum: actor.canReadLearning ? thread.curriculum : null,
     externalId: thread.externalId,
     version: thread.version,
     source: { type: thread.sourceType, label: thread.sourceLabel },
@@ -95,20 +121,20 @@ export async function listThreads(
   };
   const rows = await prisma.lifeThread.findMany({
     where,
-    include: threadInclude,
+    include: threadInclude(actor),
     orderBy: [{ priority: "desc" }, { updatedAt: "desc" }, { id: "desc" }],
     ...pageArgs(page),
   });
   const { items, nextCursor } = toPage(rows, page);
-  return { items: items.map(serializeThread), nextCursor };
+  return { items: items.map((row) => serializeThread(row, actor)), nextCursor };
 }
 
 export async function getThread(actor: LifeActor, id: string) {
   const thread = requireFound(
-    await prisma.lifeThread.findFirst({ where: threadWhere(actor, id), include: threadInclude }),
+    await prisma.lifeThread.findFirst({ where: threadWhere(actor, id), include: threadInclude(actor) }),
     "Thread",
   );
-  return serializeThread(thread);
+  return serializeThread(thread, actor);
 }
 
 /** Everything associated with one thread, for its page and for agents that focus on it. */
@@ -151,9 +177,9 @@ export async function getThreadDetail(actor: LifeActor, id: string) {
   return { thread, goals, outcomes, activities, events, reflections, history };
 }
 
-async function loadThread(userId: string, id: string) {
-  const thread = await prisma.lifeThread.findFirst({ where: { id, userId }, include: threadInclude });
-  return thread ? serializeThread(thread) : null;
+async function loadThread(actor: LifeActor, id: string) {
+  const thread = await prisma.lifeThread.findFirst({ where: { id, userId: actor.userId }, include: threadInclude(actor) });
+  return thread ? serializeThread(thread, actor) : null;
 }
 
 async function createThreadInner(actor: LifeActor, input: ThreadCreateInput, idempotencyKey?: string) {
@@ -167,18 +193,18 @@ async function createThreadInner(actor: LifeActor, input: ThreadCreateInput, ide
     body: input,
     resourceType: "thread",
     load: async (id) => {
-      const thread = await loadThread(actor.userId, id);
+      const thread = await loadThread(actor, id);
       return thread ? { thread, deduplicated: false } : null;
     },
     create: async (tx) => {
       if (input.externalId) {
         const existing = await tx.lifeThread.findUnique({
           where: { userId_externalId: { userId: actor.userId, externalId: input.externalId } },
-          include: threadInclude,
+          include: threadInclude(actor),
         });
         if (existing) {
           assertDedupeTargetReadable(actor, existing);
-          return { id: existing.id, value: { thread: serializeThread(existing), deduplicated: true } };
+          return { id: existing.id, value: { thread: serializeThread(existing, actor), deduplicated: true } };
         }
       }
       await assertOwnedRefs(tx, actor, { domainIds: input.domainIds, curriculumId: input.curriculumId });
@@ -206,10 +232,10 @@ async function createThreadInner(actor: LifeActor, input: ThreadCreateInput, ide
             ? { create: [...new Set(input.domainIds)].map((domainId) => ({ domainId })) }
             : undefined,
         },
-        include: threadInclude,
+        include: threadInclude(actor),
       });
       await recordChange(tx, actor, "thread", thread.id, "created");
-      return { id: thread.id, value: { thread: serializeThread(thread), deduplicated: false } };
+      return { id: thread.id, value: { thread: serializeThread(thread, actor), deduplicated: false } };
     },
   });
   return { thread: value.thread, created: !replayed && !value.deduplicated, deduplicated: value.deduplicated, replayed };
@@ -224,11 +250,11 @@ export async function createThread(actor: LifeActor, input: ThreadCreateInput, i
     if (!unique || !input.externalId) throw error;
     const existing = await prisma.lifeThread.findUnique({
       where: { userId_externalId: { userId: actor.userId, externalId: input.externalId } },
-      include: threadInclude,
+      include: threadInclude(actor),
     });
     if (!existing) throw error;
     assertDedupeTargetReadable(actor, existing);
-    return { thread: serializeThread(existing), created: false, deduplicated: true, replayed: false };
+    return { thread: serializeThread(existing, actor), created: false, deduplicated: true, replayed: false };
   }
 }
 
@@ -254,7 +280,7 @@ async function applyThreadPatch(tx: Tx, actor: LifeActor, current: { id: string;
         : {}),
       version: { increment: 1 },
     },
-    include: threadInclude,
+    include: threadInclude(actor),
   });
   const changed = changedFields(patch);
   await recordChange(
@@ -266,24 +292,34 @@ async function applyThreadPatch(tx: Tx, actor: LifeActor, current: { id: string;
     changed,
     changeNote ?? undefined,
   );
-  return serializeThread(updated);
+  return serializeThread(updated, actor);
 }
+
+const isBlank = (value: string | null | undefined) => !value || value.trim() === "";
+const hasNoLinks = (value: unknown) => !Array.isArray(value) || value.length === 0;
 
 export async function updateThread(actor: LifeActor, id: string, patch: ThreadPatchInput) {
   return transaction(async (tx) => {
     const current = requireFound(await tx.lifeThread.findFirst({ where: threadWhere(actor, id) }), "Thread");
     assertVersion(current, patch.expectedVersion);
-    if (!isHuman(actor) && patch.visibility) {
-      throw forbidden("Only you can change who can see a thread");
-    }
+    assertAgentLeavesVisibility(actor, patch, "a thread");
     const fields = changedFields(patch, ["domainIds"]).concat(patch.domainIds ? ["domainIds"] : []);
+    // notes and links are routine only while empty, so an agent fills them in but never
+    // overwrites the person's text; clearing text that is there is always a proposal.
+    const routineFields: string[] = ["currentFocus"];
+    if (isBlank(current.notes)) routineFields.push("notes");
+    if (hasNoLinks(current.links)) routineFields.push("links");
+    const clearsText =
+      (patch.notes !== undefined && isBlank(patch.notes) && !isBlank(current.notes)) ||
+      (patch.links !== undefined && patch.links.length === 0 && !hasNoLinks(current.links));
     const decision = await decidePatch({
       tx,
       actor,
       fields,
-      routineFields: ROUTINE_THREAD_FIELDS,
+      routineFields,
       ownUnconfirmed: isOwnUnconfirmedClaim(actor, current, current.confirmation === "proposed"),
       forcePropose: patch.propose,
+      protect: clearsText ? "always" : undefined,
     });
     if (decision === "propose") {
       const { expectedVersion: _v, propose: _p, reason, ...proposed } = patch;
@@ -300,10 +336,15 @@ export async function deleteThread(actor: LifeActor, id: string) {
   return transaction(async (tx) => {
     const current = requireFound(await tx.lifeThread.findFirst({ where: threadWhere(actor, id) }), "Thread");
     assertAgentMayDelete(actor, current, current.confirmation === "proposed");
-    const goals = await tx.lifeGoal.findMany({ where: { threadId: id }, select: { id: true } });
+    const goals = await tx.lifeGoal.findMany({
+      where: { threadId: id },
+      select: { id: true, evidence: { select: { id: true } }, observations: { select: { id: true } } },
+    });
     await tx.lifeThread.delete({ where: { id } });
     await purgeAudit(tx, actor.userId, "thread", [id]);
     await purgeAudit(tx, actor.userId, "goal", goals.map((goal) => goal.id));
+    await purgeAudit(tx, actor.userId, "evidence", goals.flatMap((goal) => goal.evidence.map((item) => item.id)));
+    await purgeIdempotency(tx, actor.userId, goals.flatMap((goal) => goal.observations.map((item) => item.id)));
     return { id, deleted: true };
   });
 }
@@ -348,6 +389,7 @@ export function serializeGoal(goal: GoalRow) {
     statusNote: goal.statusNote,
     achievedAt: goal.achievedAt,
     sortOrder: goal.sortOrder,
+    confirmation: goal.confirmation,
     version: goal.version,
     source: { type: goal.sourceType, label: goal.sourceLabel },
     observations: goal.observations.map((observation) => ({
@@ -373,7 +415,12 @@ export function serializeGoal(goal: GoalRow) {
 
 export async function listGoals(actor: LifeActor, threadId: string) {
   const goals = await prisma.lifeGoal.findMany({
-    where: { userId: actor.userId, threadId, thread: { visibility: { in: readableVisibilities(actor) } } },
+    where: {
+      userId: actor.userId,
+      threadId,
+      thread: { visibility: { in: readableVisibilities(actor) } },
+      ...(isHuman(actor) ? {} : { confirmation: { not: "dismissed" } }),
+    },
     include: goalInclude,
     orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
   });
@@ -394,6 +441,7 @@ export async function getGoal(actor: LifeActor, id: string) {
   return serializeGoal(await findGoal(prisma, actor, id));
 }
 
+/** A goal an agent adds is a suggestion: "proposed" until the person confirms it in the review queue. */
 export async function createGoal(actor: LifeActor, threadId: string, input: GoalCreateInput, idempotencyKey?: string) {
   await getThread(actor, threadId);
   const { value, replayed } = await withIdempotency({
@@ -418,6 +466,7 @@ export async function createGoal(actor: LifeActor, threadId: string, input: Goal
           unit: input.unit ?? null,
           targetDate: input.targetDate ?? null,
           sortOrder: input.sortOrder ?? count,
+          confirmation: isHuman(actor) ? "confirmed" : "proposed",
           ...provenance(actor, input.sourceLabel),
         },
         include: goalInclude,
@@ -456,13 +505,17 @@ export async function updateGoal(actor: LifeActor, id: string, patch: GoalPatchI
     const current = await findGoal(tx, actor, id);
     assertVersion(current, patch.expectedVersion);
     const fields = changedFields(patch);
+    // Saying a goal was achieved is the person's call, even for a goal the agent suggested,
+    // unless they let agents update directly.
+    const achieves = patch.status === "achieved" && current.status !== "achieved";
     const decision = await decidePatch({
       tx,
       actor,
       fields,
       routineFields: ["currentValue"],
-      ownUnconfirmed: !isHuman(actor) && current.sourceType === "agent" && current.sourceTokenId === actor.tokenId,
+      ownUnconfirmed: !achieves && isOwnUnconfirmedClaim(actor, current, current.confirmation === "proposed"),
       forcePropose: patch.propose,
+      protect: achieves ? "unlessAllowed" : undefined,
     });
     if (decision === "propose") {
       const { expectedVersion: _v, propose: _p, reason, ...proposed } = patch;
@@ -472,42 +525,68 @@ export async function updateGoal(actor: LifeActor, id: string, patch: GoalPatchI
   });
 }
 
-export async function addGoalObservation(
-  actor: LifeActor,
-  goalId: string,
-  input: { value?: number | null; note?: string | null; isEstimate?: boolean; observedAt?: Date | null; sourceLabel?: string },
-) {
-  return transaction(async (tx) => {
-    const goal = await findGoal(tx, actor, goalId);
-    await tx.lifeGoalObservation.create({
-      data: {
-        goalId,
-        value: input.value ?? null,
-        note: input.note ?? null,
-        isEstimate: input.isEstimate ?? false,
-        observedAt: input.observedAt ?? new Date(),
-        sourceType: actor.actorType,
-        sourceLabel: input.sourceLabel ?? actor.label,
-      },
-    });
-    const latest = await tx.lifeGoalObservation.findFirst({
-      where: { goalId, value: { not: null } },
-      orderBy: { observedAt: "desc" },
-    });
-    if (latest && latest.value !== goal.currentValue) {
-      await tx.lifeGoal.update({ where: { id: goalId }, data: { currentValue: latest.value, version: { increment: 1 } } });
-    }
-    await recordChange(tx, actor, "goal", goalId, "observed", ["currentValue"]);
-    return serializeGoal(await findGoal(tx, actor, goalId));
+/** Records a progress observation; retry-safe with an idempotency key (body or header). */
+export async function observeGoal(actor: LifeActor, goalId: string, input: GoalObservationInput, idempotencyKey?: string) {
+  await findGoal(prisma, actor, goalId);
+  const { idempotencyKey: bodyKey, ...observation } = input;
+  const { value, replayed } = await withIdempotency({
+    actor,
+    endpoint: `life:goals:observe:${goalId}`,
+    key: bodyKey ?? idempotencyKey,
+    body: observation,
+    resourceType: "goal_observation",
+    // The resource is the observation; a replay answers with its goal as it is now.
+    load: async (observationId) => {
+      const row = await prisma.lifeGoalObservation.findFirst({
+        where: { id: observationId, goal: { userId: actor.userId } },
+        select: { goalId: true },
+      });
+      return row ? serializeGoal(await findGoal(prisma, actor, row.goalId)) : null;
+    },
+    create: async (tx) => {
+      const goal = await findGoal(tx, actor, goalId);
+      const created = await tx.lifeGoalObservation.create({
+        data: {
+          goalId,
+          value: observation.value ?? null,
+          note: observation.note ?? null,
+          isEstimate: observation.isEstimate ?? false,
+          observedAt: observation.observedAt ?? new Date(),
+          sourceType: actor.actorType,
+          sourceLabel: observation.sourceLabel ?? actor.label,
+        },
+      });
+      const latest = await tx.lifeGoalObservation.findFirst({
+        where: { goalId, value: { not: null } },
+        orderBy: { observedAt: "desc" },
+      });
+      if (latest && latest.value !== goal.currentValue) {
+        await tx.lifeGoal.update({ where: { id: goalId }, data: { currentValue: latest.value, version: { increment: 1 } } });
+      }
+      await recordChange(tx, actor, "goal", goalId, "observed", ["currentValue"]);
+      return { id: created.id, value: serializeGoal(await findGoal(tx, actor, goalId)) };
+    },
   });
+  return { goal: value, created: !replayed, replayed };
+}
+
+/** The goal after a new observation (the web app's form). */
+export async function addGoalObservation(actor: LifeActor, goalId: string, input: GoalObservationInput) {
+  return (await observeGoal(actor, goalId, input)).goal;
 }
 
 export async function deleteGoal(actor: LifeActor, id: string) {
   return transaction(async (tx) => {
     const goal = await findGoal(tx, actor, id);
-    assertAgentMayDelete(actor, goal, goal.sourceTokenId === actor.tokenId);
+    assertAgentMayDelete(actor, goal, goal.confirmation === "proposed");
+    const [evidence, observations] = await Promise.all([
+      tx.lifeEvidence.findMany({ where: { goalId: id }, select: { id: true } }),
+      tx.lifeGoalObservation.findMany({ where: { goalId: id }, select: { id: true } }),
+    ]);
     await tx.lifeGoal.delete({ where: { id } });
     await purgeAudit(tx, actor.userId, "goal", [id]);
+    await purgeAudit(tx, actor.userId, "evidence", evidence.map((item) => item.id));
+    await purgeIdempotency(tx, actor.userId, observations.map((item) => item.id));
     return { id, deleted: true };
   });
 }

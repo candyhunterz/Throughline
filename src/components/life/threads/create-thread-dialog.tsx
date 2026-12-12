@@ -235,7 +235,7 @@ export function CreateThreadDialog({
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
-                  <Label htmlFor={field("target")}>Target date</Label>
+                  <Label htmlFor={field("target")}>Date in mind</Label>
                   <Input
                     id={field("target")}
                     type="date"

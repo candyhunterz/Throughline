@@ -2,24 +2,20 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
-import { ArrowLeft, CalendarDays, History, Sprout } from "lucide-react";
+import { ArrowLeft, History } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { ApiError } from "@/lib/api/errors";
 import { getLifeSession } from "@/components/life/session";
-import { AuthorBadge, OutcomeStatusBadge, SourceBadge, ThreadStatusBadge, VisibilityBadge } from "@/components/life/badges";
+import { AuthorBadge, SourceBadge, ThreadStatusBadge, VisibilityBadge } from "@/components/life/badges";
 import { SafeMarkdown } from "@/components/life/safe-markdown";
 import { formatLifeDate, formatMinutes, relativeDays } from "@/components/life/format";
-import { getThreadDetail } from "@/lib/life/threads";
+import { getThreadDetail, listThreads } from "@/lib/life/threads";
 import { listDomains } from "@/lib/life/domains";
 import {
   ACTIVITY_CLASSIFICATION_LABELS,
-  CONTRIBUTION_LABELS,
-  EVENT_TYPE_LABELS,
   REFLECTION_KIND_LABELS,
   VISIBILITIES,
   type ActivityClassification,
-  type Contribution,
-  type EventType,
   type ReflectionKind,
   type Visibility,
 } from "@/lib/life/constants";
@@ -48,6 +44,7 @@ import {
   ReflectionForm,
 } from "@/components/life/threads/detail/activity-and-reflection";
 import { describeChange, fieldLabel } from "@/components/life/threads/labels";
+import { THREAD_SECTION_LIMIT, ThreadEvents, ThreadOutcomes } from "@/components/life/threads/detail/thread-records";
 import type { DomainLike } from "@/components/life/threads/domain-chip";
 
 type PageProps = { params: Promise<{ id: string }> };
@@ -75,16 +72,52 @@ export default async function ThreadPage({ params }: PageProps) {
   const { actor, userId, timeZone, settings, detail } = await loadDetail(id);
   const { thread, goals, outcomes, activities, events, reflections, history } = detail;
 
-  const [domains, curriculums] = await Promise.all([
+  const agentReflectionIds = reflections.filter((reflection) => reflection.authorType === "agent").map((reflection) => reflection.id);
+  const [domains, curriculums, threadList, outcomeDates, reflectionReviews] = await Promise.all([
     listDomains(actor, { includeArchived: true }),
     prisma.curriculum.findMany({ where: { userId }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    listThreads(actor, { includeArchived: true }, { limit: 100 }),
+    // getThreadDetail leaves out date precision and end dates for outcomes, so read them here.
+    outcomes.length
+      ? prisma.lifeOutcome.findMany({
+          where: { userId, id: { in: outcomes.map((outcome) => outcome.id) } },
+          select: { id: true, datePrecision: true, occurredEndAt: true },
+        })
+      : Promise.resolve([]),
+    // Likewise whether each agent interpretation has been looked at.
+    agentReflectionIds.length
+      ? prisma.lifeReflection.findMany({ where: { userId, id: { in: agentReflectionIds } }, select: { id: true, reviewedAt: true, status: true } })
+      : Promise.resolve([]),
   ]);
+  const outcomeDateInfo = new Map(outcomeDates.map((row) => [row.id, row]));
+  const reflectionReview = new Map(reflectionReviews.map((row) => [row.id, row]));
+  const threadOptions = threadList.items.map((item) => ({ id: item.id, title: item.title }));
+  // Make sure this thread can be picked even when it sits beyond the first page of threads.
+  if (!threadOptions.some((option) => option.id === thread.id)) threadOptions.unshift({ id: thread.id, title: thread.title });
+  const sheetDomains = domains
+    .filter((domain) => !domain.archived)
+    .map((domain) => ({ id: domain.id, name: domain.name, color: domain.color, icon: domain.icon }));
+  const outcomeRows = outcomes.map((outcome) => ({
+    id: outcome.id,
+    title: outcome.title,
+    status: outcome.status,
+    contribution: outcome.contribution,
+    occurredAt: new Date(outcome.occurredAt).toISOString(),
+    occurredEndAt: outcomeDateInfo.get(outcome.id)?.occurredEndAt?.toISOString() ?? null,
+    datePrecision: outcomeDateInfo.get(outcome.id)?.datePrecision ?? "day",
+  }));
+  const eventRows = events.map((event) => ({
+    id: event.id,
+    title: event.title,
+    eventType: event.eventType,
+    timeframe: event.timeframe,
+    startDate: new Date(event.startDate).toISOString(),
+    datePrecision: event.datePrecision,
+  }));
   // Archived domains stay selectable only where this thread already uses them.
   const domainOptions: DomainLike[] = domains.filter((domain) => !domain.archived || thread.domainIds.includes(domain.id));
   const visibility = (VISIBILITIES.includes(thread.visibility as Visibility) ? thread.visibility : "standard") as Visibility;
   const links = parseLinks(thread.links);
-  const planned = events.filter((event) => event.timeframe === "planned");
-  const happened = events.filter((event) => event.timeframe !== "planned");
 
   return (
     <ThreadEditorProvider threadId={thread.id} version={thread.version}>
@@ -192,7 +225,7 @@ export default async function ThreadPage({ params }: PageProps) {
                   {activities.map((activity) => (
                     <li key={activity.id} className="flex items-start justify-between gap-3 p-3 text-sm">
                       <div className="min-w-0">
-                        <p className="break-words">{activity.summary}</p>
+                        <p className="[overflow-wrap:anywhere]">{activity.summary}</p>
                         <p className="mt-0.5 text-xs text-muted-foreground">
                           {formatLifeDate(activity.occurredAt, timeZone)}
                           {activity.humanMinutes !== null ? ` · ${formatMinutes(activity.humanMinutes)}` : ""}
@@ -208,6 +241,9 @@ export default async function ThreadPage({ params }: PageProps) {
               ) : (
                 <p className="text-sm text-muted-foreground">Nothing logged here yet.</p>
               )}
+              {activities.length >= THREAD_SECTION_LIMIT ? (
+                <p className="text-xs text-muted-foreground">Showing the latest {THREAD_SECTION_LIMIT}.</p>
+              ) : null}
             </section>
 
             <section aria-labelledby="reflections-heading" className="space-y-3">
@@ -232,73 +268,31 @@ export default async function ThreadPage({ params }: PageProps) {
                       <SafeMarkdown>{reflection.body}</SafeMarkdown>
                       {reflection.authorType === "agent" ? (
                         <p className="mt-2 text-xs text-muted-foreground">
-                          An agent&apos;s interpretation, not your words.{" "}
-                          <Link href="/pending" className="text-primary underline-offset-2 hover:underline">
-                            Keep, correct or dismiss it
-                          </Link>
+                          An agent&apos;s interpretation, not your words.
+                          {/* Only interpretations nobody has looked at yet wait in Waiting for you. */}
+                          {reflectionReview.get(reflection.id)?.reviewedAt === null &&
+                          reflectionReview.get(reflection.id)?.status === "active" ? (
+                            <>
+                              {" "}
+                              <Link href="/pending" className="text-primary underline-offset-2 hover:underline">
+                                Keep, correct or dismiss it
+                              </Link>
+                            </>
+                          ) : null}
                         </p>
                       ) : null}
                     </li>
                   ))}
                 </ul>
               ) : null}
+              {reflections.length >= THREAD_SECTION_LIMIT ? (
+                <p className="text-xs text-muted-foreground">Showing the latest {THREAD_SECTION_LIMIT}.</p>
+              ) : null}
             </section>
 
-            {outcomes.length ? (
-              <section aria-labelledby="outcomes-heading" className="space-y-3">
-                <h2 id="outcomes-heading" className="flex items-center gap-2 font-mono text-base font-semibold">
-                  <Sprout className="h-4 w-4 text-primary" aria-hidden />
-                  Outcomes
-                </h2>
-                <ul className="divide-y rounded-lg border">
-                  {outcomes.map((outcome) => (
-                    <li key={outcome.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
-                      <span className="min-w-0 break-words">{outcome.title}</span>
-                      <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                        {formatLifeDate(outcome.occurredAt, timeZone)}
-                        {outcome.contribution !== "human" ? (
-                          <span>{CONTRIBUTION_LABELS[outcome.contribution as Contribution] ?? outcome.contribution}</span>
-                        ) : null}
-                        <OutcomeStatusBadge status={outcome.status} />
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-                <Link href="/outcomes" className="inline-block text-xs text-primary underline-offset-2 hover:underline">
-                  All outcomes
-                </Link>
-              </section>
-            ) : null}
+            <ThreadOutcomes outcomes={outcomeRows} threadId={thread.id} threads={threadOptions} domains={sheetDomains} timeZone={timeZone} />
 
-            {events.length ? (
-              <section aria-labelledby="events-heading" className="space-y-3">
-                <h2 id="events-heading" className="flex items-center gap-2 font-mono text-base font-semibold">
-                  <CalendarDays className="h-4 w-4 text-primary" aria-hidden />
-                  Life events
-                </h2>
-                {[
-                  { title: "Coming up", items: planned },
-                  { title: "Happened", items: happened },
-                ]
-                  .filter((group) => group.items.length)
-                  .map((group) => (
-                    <div key={group.title} className="space-y-1.5">
-                      <h3 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{group.title}</h3>
-                      <ul className="divide-y rounded-lg border">
-                        {group.items.map((event) => (
-                          <li key={event.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
-                            <span className="min-w-0 break-words">{event.title}</span>
-                            <span className="text-xs text-muted-foreground">
-                              {EVENT_TYPE_LABELS[event.eventType as EventType] ?? event.eventType} ·{" "}
-                              {formatLifeDate(event.startDate, timeZone, event.datePrecision)}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ))}
-              </section>
-            ) : null}
+            <ThreadEvents events={eventRows} threadId={thread.id} threads={threadOptions} domains={sheetDomains} timeZone={timeZone} />
           </div>
 
           <aside className="space-y-6" aria-label="Thread details">

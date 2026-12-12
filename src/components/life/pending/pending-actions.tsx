@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { resolvePendingAction } from "@/actions/life";
@@ -8,8 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useLifeAction } from "@/components/life/threads/use-life-action";
+import { useDiscardGuard } from "@/components/life/writing-guard";
 
-type EntityType = "thread" | "outcome" | "event" | "reflection" | "proposal";
+type EntityType = "thread" | "goal" | "domain" | "outcome" | "event" | "reflection" | "proposal";
 type Action = "confirm" | "verify" | "dismiss" | "accept" | "reject";
 
 export type PendingButton = {
@@ -26,11 +27,14 @@ export function PendingActions({
   id,
   title,
   buttons,
+  extra,
 }: {
   entityType: EntityType;
   id: string;
   title: string;
   buttons: PendingButton[];
+  /** Another control to show in the same row, such as "Edit before confirming". */
+  extra?: React.ReactNode;
 }) {
   const router = useRouter();
   const { pending, run } = useLifeAction();
@@ -64,6 +68,7 @@ export function PendingActions({
             {button.label}
           </Button>
         ))}
+        {extra}
       </div>
       {hints.map((button) => (
         <p key={button.action} className="text-xs text-muted-foreground">
@@ -80,6 +85,24 @@ export function InterpretationActions({ id }: { id: string }) {
   const { pending, run } = useLifeAction();
   const [correcting, setCorrecting] = useState(false);
   const [words, setWords] = useState("");
+  const correctButton = useRef<HTMLButtonElement>(null);
+  const focusCorrectButton = useRef(false);
+  const guard = useDiscardGuard(words.trim().length > 0);
+
+  useEffect(() => {
+    if (!correcting && focusCorrectButton.current) {
+      focusCorrectButton.current = false;
+      correctButton.current?.focus();
+    }
+  }, [correcting]);
+
+  function stopCorrecting() {
+    guard.requestClose(() => {
+      setWords("");
+      focusCorrectButton.current = true;
+      setCorrecting(false);
+    });
+  }
 
   function resolve(action: "confirm" | "dismiss" | "correct") {
     run(
@@ -106,11 +129,18 @@ export function InterpretationActions({ id }: { id: string }) {
           if (words.trim()) resolve("correct");
         }}
       >
+        {guard.dialog}
         <Label htmlFor={`${formId}-words`}>In your own words</Label>
         <Textarea
           id={`${formId}-words`}
           value={words}
           onChange={(event) => setWords(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              event.preventDefault();
+              stopCorrecting();
+            }
+          }}
           rows={3}
           maxLength={20_000}
           autoFocus
@@ -124,7 +154,7 @@ export function InterpretationActions({ id }: { id: string }) {
           <Button size="sm" type="submit" disabled={pending || !words.trim()}>
             {pending ? "Saving…" : "Save my words"}
           </Button>
-          <Button size="sm" type="button" variant="ghost" onClick={() => setCorrecting(false)} disabled={pending}>
+          <Button size="sm" type="button" variant="ghost" onClick={stopCorrecting} disabled={pending}>
             Cancel
           </Button>
         </div>
@@ -137,7 +167,7 @@ export function InterpretationActions({ id }: { id: string }) {
       <Button size="sm" disabled={pending} onClick={() => resolve("confirm")}>
         Keep
       </Button>
-      <Button size="sm" variant="outline" disabled={pending} onClick={() => setCorrecting(true)}>
+      <Button ref={correctButton} size="sm" variant="outline" disabled={pending} onClick={() => setCorrecting(true)}>
         Correct it
       </Button>
       <Button size="sm" variant="ghost" disabled={pending} onClick={() => resolve("dismiss")}>

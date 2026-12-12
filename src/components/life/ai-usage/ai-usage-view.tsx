@@ -62,7 +62,7 @@ export function AiUsageView({ usage, noun }: { usage: Usage; noun: string }) {
           {usage.notes.map((note) => (
             <li key={note}>{note}</li>
           ))}
-          <li>This describes how AI-assisted effort was spent. It is not a target and nothing here is a score.</li>
+          <li>This describes how AI-assisted effort was spent, nothing more.</li>
         </ul>
       </aside>
 
@@ -79,7 +79,7 @@ export function AiUsageView({ usage, noun }: { usage: Usage; noun: string }) {
           {rows.map((row) => (
             <li key={row.key} className={cn("rounded-lg border bg-card p-4", row.activities === 0 && "opacity-70")}>
               <div className="mb-2 flex items-baseline justify-between gap-2">
-                <h3 className="font-medium">{ACTIVITY_CLASSIFICATION_LABELS[row.key]}</h3>
+                <h3 className="font-medium">{ACTIVITY_CLASSIFICATION_LABELS[row.key] ?? "Not said"}</h3>
                 <span className="text-sm text-muted-foreground">
                   {row.activities} {row.activities === 1 ? "activity" : "activities"}
                 </span>
@@ -151,7 +151,8 @@ export function AiUsageView({ usage, noun }: { usage: Usage; noun: string }) {
               </thead>
               <tbody>
                 {ALLOCATED.map((key) => {
-                  const described = usage.allocation!.described[key];
+                  // Null when that share has not been described (allocations are optional).
+                  const described = usage.allocation!.described[key] as number | null;
                   const byCount = usage.allocation!.actual.byActivityCount?.[key];
                   const byMinutes = usage.allocation!.actual.byHumanMinutes?.[key];
                   return (
@@ -160,10 +161,14 @@ export function AiUsageView({ usage, noun }: { usage: Usage; noun: string }) {
                         {ACTIVITY_CLASSIFICATION_LABELS[key]}
                       </th>
                       <td className="p-3">
-                        <div className="flex items-center gap-2">
-                          <span className="w-10 font-mono">{described}%</span>
-                          <ShareBar value={described} tone="bg-muted-foreground/50" label={`Described ${ACTIVITY_CLASSIFICATION_LABELS[key]}`} />
-                        </div>
+                        {described === null ? (
+                          <span className="text-muted-foreground">Not described</span>
+                        ) : (
+                          <div className="flex items-center gap-2">
+                            <span className="w-10 font-mono">{described}%</span>
+                            <ShareBar value={described} tone="bg-muted-foreground/50" label={`Described ${ACTIVITY_CLASSIFICATION_LABELS[key]}`} />
+                          </div>
+                        )}
                       </td>
                       <td className="p-3">
                         {byCount === undefined ? (
@@ -199,9 +204,9 @@ export function AiUsageView({ usage, noun }: { usage: Usage; noun: string }) {
         </section>
       ) : (
         <p className="text-sm text-muted-foreground">
-          The allocation comparison is turned off.{" "}
+          No split of AI-assisted effort is described, so there is nothing to compare it with. If you would like one, you can{" "}
           <Link href="/settings#life-settings" className="text-primary underline-offset-2 hover:underline">
-            Change it in settings
+            describe it in settings
           </Link>
           .
         </p>

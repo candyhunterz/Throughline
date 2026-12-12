@@ -80,7 +80,7 @@ export function ThreadTitle({ title }: { title: string }) {
 
   return (
     <div className="group flex items-start gap-2">
-      <h1 className="font-mono text-2xl font-bold tracking-tight break-words">{title}</h1>
+      <h1 className="font-mono text-2xl font-bold tracking-tight [overflow-wrap:anywhere]">{title}</h1>
       <Button
         variant="ghost"
         size="icon"

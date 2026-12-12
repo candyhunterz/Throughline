@@ -160,7 +160,10 @@ describe("resolveSchema", () => {
   it("knows the human resolutions", () => {
     expect(resolveSchema.safeParse({ entityType: "outcome", id: ID, action: "verify" }).success).toBe(true);
     expect(resolveSchema.safeParse({ entityType: "outcome", id: ID, action: "approve" }).success).toBe(false);
-    expect(resolveSchema.safeParse({ entityType: "domain", id: ID, action: "confirm" }).success).toBe(false);
+    // Agent-created goals and domains wait for the person too.
+    expect(resolveSchema.safeParse({ entityType: "domain", id: ID, action: "confirm" }).success).toBe(true);
+    expect(resolveSchema.safeParse({ entityType: "goal", id: ID, action: "dismiss" }).success).toBe(true);
+    expect(resolveSchema.safeParse({ entityType: "settings", id: ID, action: "confirm" }).success).toBe(false);
   });
 });
 

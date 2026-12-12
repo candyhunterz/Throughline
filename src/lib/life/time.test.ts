@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
   daysAgo,
+  parseLifeDate,
   parseAnchor,
   periodBounds,
   startOfZonedDay,
@@ -228,5 +229,35 @@ describe("day helpers", () => {
 
   it("subtracts whole days", () => {
     expect(iso(daysAgo(7, new Date("2026-05-18T00:00:00Z")))).toBe("2026-05-11T00:00:00.000Z");
+  });
+});
+
+describe("parseLifeDate", () => {
+  const zone = "America/Los_Angeles";
+
+  it("keeps instants that carry an offset", () => {
+    expect(parseLifeDate("2026-03-10T09:30:00Z", zone)).toEqual({ date: new Date("2026-03-10T09:30:00Z"), kind: "instant" });
+    expect(parseLifeDate("2026-03-10T09:30:00+02:00", zone)?.date.toISOString()).toBe("2026-03-10T07:30:00.000Z");
+    expect(parseLifeDate("2026-03-10T09:30:00-0800", zone)?.date.toISOString()).toBe("2026-03-10T17:30:00.000Z");
+  });
+
+  it("reads an offset-less date-time as wall-clock time in the person's zone", () => {
+    // 9:30 in Los Angeles on 10 March 2026 (PDT, UTC-7).
+    expect(parseLifeDate("2026-03-10T09:30", zone)).toEqual({ date: new Date("2026-03-10T16:30:00Z"), kind: "local_datetime" });
+    // Before the change to daylight time, UTC-8.
+    expect(parseLifeDate("2026-03-01T09:30:00", zone)?.date.toISOString()).toBe("2026-03-01T17:30:00.000Z");
+  });
+
+  it("puts a calendar day, month or year at local noon so it never slips to a neighbouring day", () => {
+    expect(parseLifeDate("2026-03-10", zone)).toEqual({ date: new Date("2026-03-10T19:00:00Z"), kind: "calendar" });
+    expect(parseLifeDate("2026-03", zone)?.date.toISOString()).toBe("2026-03-01T20:00:00.000Z");
+    expect(parseLifeDate("2026", zone)?.date.toISOString()).toBe("2026-01-01T20:00:00.000Z");
+    expect(parseLifeDate("2026-12-31", "Pacific/Kiritimati")?.date.toISOString()).toBe("2026-12-30T22:00:00.000Z");
+  });
+
+  it("rejects what is not an ISO 8601 date", () => {
+    expect(parseLifeDate("10/03/2026", zone)).toBeNull();
+    expect(parseLifeDate("2026-02-30", zone)).toBeNull();
+    expect(parseLifeDate("soon", zone)).toBeNull();
   });
 });

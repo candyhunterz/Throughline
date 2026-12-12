@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Bot, Pencil, Trash2, User } from "lucide-react";
 import { toast } from "sonner";
+import { friendlyError } from "@/components/life/friendly-error";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -52,7 +53,7 @@ export function SavedReviews({
   function remove(review: SavedReview) {
     startTransition(async () => {
       const result = await deleteReviewAction(review.id);
-      if (!result.ok) return void toast.error(result.error);
+      if (!result.ok) return void toast.error(friendlyError(result.error));
       toast.success("Review deleted");
       setDeleting(null);
       router.refresh();
@@ -60,7 +61,7 @@ export function SavedReviews({
   }
 
   if (reviews.length === 0) {
-    return <p className="text-sm text-muted-foreground">No review saved for {periodLabel} yet. There is no deadline.</p>;
+    return <p className="text-sm text-muted-foreground">No review saved for {periodLabel} yet. Write one whenever you like, or not at all.</p>;
   }
 
   return (

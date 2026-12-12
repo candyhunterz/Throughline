@@ -34,7 +34,8 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { SourceBadge } from "@/components/life/badges";
 import { formatLifeDate, fromDateInputValue, toDateInputValue } from "@/components/life/format";
-import { GOAL_STATUSES, GOAL_STATUS_LABELS, type GoalStatus } from "@/lib/life/constants";
+import { GOAL_STATUSES, type GoalStatus } from "@/lib/life/constants";
+import { goalStatusLabel } from "../labels";
 import type { getThreadDetail } from "@/lib/life/threads";
 import { cn } from "@/lib/utils";
 import { ConfirmDialog } from "../confirm-dialog";
@@ -47,7 +48,7 @@ const STATUS_HELP: Record<GoalStatus, string> = {
   achieved: "It happened.",
   revised: "You changed what this goal means. That is part of the work.",
   paused: "Set down for now.",
-  let_go: "No longer something you want. Letting go is a real outcome, not a failure.",
+  let_go: "No longer something you want. Letting go is a real outcome too.",
 };
 
 function parseNumber(value: string): number | null | "invalid" {
@@ -222,7 +223,7 @@ function GoalDialog({
             </div>
           ) : null}
           <div className="space-y-2">
-            <Label htmlFor={field("date")}>Target date</Label>
+            <Label htmlFor={field("date")}>Date in mind (optional)</Label>
             <Input id={field("date")} type="date" value={draft.targetDate} onChange={(event) => set({ targetDate: event.target.value })} />
           </div>
         </form>
@@ -373,7 +374,7 @@ function GoalStatusDialog({
     >
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="font-mono">Mark as {status ? GOAL_STATUS_LABELS[status] : ""}</DialogTitle>
+          <DialogTitle className="font-mono">Mark as {status ? goalStatusLabel(status) : ""}</DialogTitle>
           <DialogDescription>{status ? STATUS_HELP[status] : ""}</DialogDescription>
         </DialogHeader>
         <div className="space-y-2">
@@ -403,7 +404,7 @@ function GoalStatusDialog({
                     expectedVersion: goal.version,
                   }),
                 {
-                  success: `Marked as ${GOAL_STATUS_LABELS[status]}`,
+                  success: `Marked as ${goalStatusLabel(status).toLowerCase()}`,
                   onSuccess: () => {
                     setNote("");
                     onClose();
@@ -438,7 +439,7 @@ function GoalItem({ goal, threadId, timeZone }: { goal: GoalView; threadId: stri
               </Badge>
             ) : null}
             <Badge variant="outline" className="text-xs font-normal">
-              {GOAL_STATUS_LABELS[goal.status as GoalStatus] ?? goal.status}
+              {goalStatusLabel(goal.status)}
             </Badge>
             <SourceBadge source={goal.source} />
           </div>
@@ -460,7 +461,7 @@ function GoalItem({ goal, threadId, timeZone }: { goal: GoalView; threadId: stri
             <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Mark as</DropdownMenuLabel>
             {GOAL_STATUSES.filter((status) => status !== goal.status).map((status) => (
               <DropdownMenuItem key={status} onSelect={() => setNextStatus(status)}>
-                {GOAL_STATUS_LABELS[status]}
+                {goalStatusLabel(status)}
               </DropdownMenuItem>
             ))}
           </DropdownMenuContent>
@@ -490,7 +491,7 @@ function GoalItem({ goal, threadId, timeZone }: { goal: GoalView; threadId: stri
 
       <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
         {goal.targetDate ? <span>Aiming for {formatLifeDate(goal.targetDate, timeZone)}</span> : null}
-        {goal.achievedAt ? <span>Achieved {formatLifeDate(goal.achievedAt, timeZone)}</span> : null}
+        {goal.achievedAt ? <span>Reached {formatLifeDate(goal.achievedAt, timeZone)}</span> : null}
       </div>
       {goal.statusNote ? <p className="mt-2 border-l-2 pl-3 text-sm italic text-muted-foreground">{goal.statusNote}</p> : null}
 
