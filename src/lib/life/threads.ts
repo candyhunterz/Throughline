@@ -181,7 +181,7 @@ async function createThreadInner(actor: LifeActor, input: ThreadCreateInput, ide
           return { id: existing.id, value: { thread: serializeThread(existing), deduplicated: true } };
         }
       }
-      await assertOwnedRefs(tx, actor.userId, { domainIds: input.domainIds, curriculumId: input.curriculumId });
+      await assertOwnedRefs(tx, actor, { domainIds: input.domainIds, curriculumId: input.curriculumId });
       const thread = await tx.lifeThread.create({
         data: {
           userId: actor.userId,
@@ -234,7 +234,7 @@ export async function createThread(actor: LifeActor, input: ThreadCreateInput, i
 
 async function applyThreadPatch(tx: Tx, actor: LifeActor, current: { id: string; status: string }, patch: ThreadPatchInput) {
   const { domainIds, expectedVersion: _v, propose: _p, reason: _r, changeNote, ...fields } = patch;
-  await assertOwnedRefs(tx, actor.userId, { domainIds, curriculumId: fields.curriculumId ?? undefined });
+  await assertOwnedRefs(tx, actor, { domainIds, curriculumId: fields.curriculumId ?? undefined });
   const statusChanged = fields.status !== undefined && fields.status !== current.status;
   if (domainIds) {
     await tx.lifeThreadDomain.deleteMany({ where: { threadId: current.id } });

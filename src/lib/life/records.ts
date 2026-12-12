@@ -3,9 +3,9 @@
  * threads and outcomes: owner-scoped, visibility-filtered, idempotent, audited.
  */
 import { prisma } from "@/lib/prisma";
-import { forbidden, validationError } from "@/lib/api/errors";
+import { forbidden, notFound, validationError } from "@/lib/api/errors";
 import type { LifeActor } from "@/lib/life/actor";
-import { isHuman, provenance, readableVisibilities, requireHuman } from "@/lib/life/actor";
+import { canReadVisibility, isHuman, provenance, readableVisibilities, requireHuman } from "@/lib/life/actor";
 import {
   assertAgentMayDelete,
   assertDedupeTargetReadable,
@@ -114,7 +114,7 @@ export async function getActivity(actor: LifeActor, id: string) {
 }
 
 export async function insertActivity(tx: Tx, actor: LifeActor, input: ActivityCreateInput) {
-  await assertOwnedRefs(tx, actor.userId, { threadIds: input.threadIds, outcomeIds: input.outcomeIds });
+  await assertOwnedRefs(tx, actor, { threadIds: input.threadIds, outcomeIds: input.outcomeIds });
   const activity = await tx.lifeActivity.create({
     data: {
       userId: actor.userId,
@@ -192,7 +192,7 @@ export async function updateActivity(actor: LifeActor, id: string, patch: Activi
       throw forbidden("Agents can only change activities they recorded");
     }
     const { threadIds, outcomeIds, expectedVersion: _v, ...fields } = patch;
-    await assertOwnedRefs(tx, actor.userId, { threadIds, outcomeIds });
+    await assertOwnedRefs(tx, actor, { threadIds, outcomeIds });
     if (threadIds) {
       await tx.lifeActivityThread.deleteMany({ where: { activityId: id } });
       if (threadIds.length) {
@@ -298,7 +298,7 @@ export async function getEvent(actor: LifeActor, id: string) {
 }
 
 export async function insertEvent(tx: Tx, actor: LifeActor, input: EventCreateInput) {
-  await assertOwnedRefs(tx, actor.userId, { threadIds: input.threadIds, domainIds: input.domainIds });
+  await assertOwnedRefs(tx, actor, { threadIds: input.threadIds, domainIds: input.domainIds });
   if (input.endDate && input.endDate < input.startDate) throw validationError("endDate must not be before startDate");
   const event = await tx.lifeEvent.create({
     data: {
@@ -368,7 +368,7 @@ export async function createEvent(actor: LifeActor, input: EventCreateInput, ide
 
 async function applyEventPatch(tx: Tx, actor: LifeActor, id: string, patch: EventPatchInput) {
   const { threadIds, domainIds, expectedVersion: _v, propose: _p, reason: _r, ...fields } = patch;
-  await assertOwnedRefs(tx, actor.userId, { threadIds, domainIds });
+  await assertOwnedRefs(tx, actor, { threadIds, domainIds });
   if (threadIds) {
     await tx.lifeEventThread.deleteMany({ where: { eventId: id } });
     if (threadIds.length) await tx.lifeEventThread.createMany({ data: [...new Set(threadIds)].map((threadId) => ({ eventId: id, threadId })) });
@@ -483,7 +483,7 @@ export async function getReflection(actor: LifeActor, id: string) {
 }
 
 export async function insertReflection(tx: Tx, actor: LifeActor, input: ReflectionCreateInput) {
-  await assertOwnedRefs(tx, actor.userId, {
+  await assertOwnedRefs(tx, actor, {
     threadIds: input.threadId ? [input.threadId] : undefined,
     domainIds: input.domainId ? [input.domainId] : undefined,
   });
@@ -562,7 +562,7 @@ export async function updateReflection(actor: LifeActor, id: string, patch: Refl
       if (current.sourceTokenId !== actor.tokenId) throw forbidden("Agents can only revise their own interpretations");
       if (patch.visibility || patch.important !== undefined) throw forbidden("Only you can change visibility or importance");
     }
-    await assertOwnedRefs(tx, actor.userId, {
+    await assertOwnedRefs(tx, actor, {
       threadIds: patch.threadId ? [patch.threadId] : undefined,
       domainIds: patch.domainId ? [patch.domainId] : undefined,
     });
@@ -656,12 +656,19 @@ export function serializeReview(review: ReviewRow) {
   };
 }
 
-export async function listReviews(actor: LifeActor, filters: { period?: string }, page: PageParams) {
+export async function listReviews(
+  actor: LifeActor,
+  filters: { period?: string; from?: Date; to?: Date },
+  page: PageParams,
+) {
   const rows = await prisma.lifeReview.findMany({
     where: {
       userId: actor.userId,
       visibility: { in: readableVisibilities(actor) },
       ...(filters.period ? { period: filters.period } : {}),
+      ...(filters.from || filters.to
+        ? { periodStart: { ...(filters.from ? { gte: filters.from } : {}), ...(filters.to ? { lt: filters.to } : {}) } }
+        : {}),
     },
     orderBy: [{ periodStart: "desc" }, { id: "desc" }],
     ...pageArgs(page),
@@ -729,6 +736,10 @@ export async function updateReview(
     if (!isHuman(actor) && (current.authorType === "user" || current.sourceTokenId !== actor.tokenId)) {
       throw forbidden("Agents can only revise reviews they wrote");
     }
+    if (!isHuman(actor) && patch.visibility !== undefined) {
+      throw forbidden("Only the person can change who can see a review");
+    }
+    if (!canReadVisibility(actor, current.visibility)) throw notFound("Review not found");
     const { expectedVersion: _v, ...fields } = patch;
     const updated = await tx.lifeReview.update({ where: { id }, data: { ...definedOnly(fields), version: { increment: 1 } } });
     await recordChange(tx, actor, "review", id, "updated", changedFields(patch));

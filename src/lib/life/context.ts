@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 import type { ApiUser } from "@/lib/api/auth";
 import { getAgentContext } from "@/lib/learning/agent-context-service";
 import type { LifeActor } from "@/lib/life/actor";
-import { readableVisibilities } from "@/lib/life/actor";
+import { isHuman, readableVisibilities } from "@/lib/life/actor";
 import { CURRENT_THREAD_STATUSES } from "@/lib/life/constants";
 import { getLifeSettings } from "@/lib/life/common";
 import { goalProgress } from "@/lib/life/threads";
@@ -74,6 +74,16 @@ async function changesSince(actor: LifeActor, since: Date, limit: number) {
       select: { id: true },
     });
     hiddenEvidence.forEach((item) => hidden.add(`evidence:${item.id}`));
+  }
+  const proposalIds = changes.filter((change) => change.entityType === "proposal").map((change) => change.entityId);
+  if (proposalIds.length && !isHuman(actor)) {
+    // An agent hears about its own proposals only.
+    const rows = await prisma.lifeChangeProposal.findMany({
+      where: { userId: actor.userId, id: { in: proposalIds } },
+      select: { id: true, sourceTokenId: true },
+    });
+    const own = new Set(rows.filter((row) => row.sourceTokenId && row.sourceTokenId === actor.tokenId).map((row) => row.id));
+    proposalIds.filter((id) => !own.has(id)).forEach((id) => hidden.add(`proposal:${id}`));
   }
   const filtered = changes.filter((change) => !hidden.has(`${change.entityType}:${change.entityId}`));
   return {

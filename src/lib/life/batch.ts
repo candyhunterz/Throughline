@@ -8,6 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { ApiError, conflict } from "@/lib/api/errors";
 import type { LifeActor } from "@/lib/life/actor";
 import { hashBody, transaction, type Tx } from "@/lib/life/db";
+import { assertDedupeTargetReadable } from "@/lib/life/common";
 import { corroborateOutcome, insertOutcome } from "@/lib/life/outcomes";
 import { insertActivity, insertEvent, insertReflection } from "@/lib/life/records";
 import type { BatchInput } from "@/lib/life/validation";
@@ -29,9 +30,10 @@ async function processItem(tx: Tx, actor: LifeActor, item: BatchInput["items"][n
         if (data.dedupeKey) {
           const existing = await tx.lifeOutcome.findUnique({
             where: { userId_dedupeKey: { userId: actor.userId, dedupeKey: data.dedupeKey } },
-            select: { id: true },
+            select: { id: true, visibility: true },
           });
           if (existing) {
+            assertDedupeTargetReadable(actor, existing);
             await corroborateOutcome(tx, actor, existing.id, data);
             return { index, type: "outcome", id: existing.id, status: "deduplicated" };
           }
@@ -44,8 +46,9 @@ async function processItem(tx: Tx, actor: LifeActor, item: BatchInput["items"][n
         if (data.dedupeKey) {
           const existing = await tx.lifeActivity.findUnique({
             where: { userId_dedupeKey: { userId: actor.userId, dedupeKey: data.dedupeKey } },
-            select: { id: true },
+            select: { id: true, visibility: true },
           });
+          if (existing) assertDedupeTargetReadable(actor, existing);
           if (existing) return { index, type: "activity", id: existing.id, status: "deduplicated" };
         }
         const activity = await insertActivity(tx, actor, data);
@@ -56,8 +59,9 @@ async function processItem(tx: Tx, actor: LifeActor, item: BatchInput["items"][n
         if (data.dedupeKey) {
           const existing = await tx.lifeEvent.findUnique({
             where: { userId_dedupeKey: { userId: actor.userId, dedupeKey: data.dedupeKey } },
-            select: { id: true },
+            select: { id: true, visibility: true },
           });
+          if (existing) assertDedupeTargetReadable(actor, existing);
           if (existing) return { index, type: "event", id: existing.id, status: "deduplicated" };
         }
         const event = await insertEvent(tx, actor, data);
@@ -68,8 +72,9 @@ async function processItem(tx: Tx, actor: LifeActor, item: BatchInput["items"][n
         if (data.externalId) {
           const existing = await tx.lifeReflection.findUnique({
             where: { userId_externalId: { userId: actor.userId, externalId: data.externalId } },
-            select: { id: true },
+            select: { id: true, visibility: true },
           });
+          if (existing) assertDedupeTargetReadable(actor, existing);
           if (existing) return { index, type: "reflection", id: existing.id, status: "deduplicated" };
         }
         const reflection = await insertReflection(tx, actor, data);

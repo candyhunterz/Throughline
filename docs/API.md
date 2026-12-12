@@ -295,7 +295,7 @@ Threads, outcomes, activities, life events, reflections and reviews carry `visib
 - Agents may choose a visibility when they create a record (including `private`, after which they can no longer read it). Only the person can *change* the visibility of a thread, outcome, event or reflection (`403` for tokens).
 - Export (`GET /export`) is session-only, so private records never leave through it to a token.
 
-Known gaps where the code does not fully apply these rules to tokens are listed in [Known gaps](#known-gaps).
+These rules also apply to links, replays and deduplication: a token cannot attach a record to a thread, outcome or activity it cannot see (400), an idempotent replay or a `dedupeKey`/`externalId` match on a record the token can no longer see returns 409 without its contents, and the `changesSince` feed leaves out entries about hidden records and other tokens' proposals.
 
 ## Human-only actions
 
@@ -972,11 +972,11 @@ The person's own words (`authorType: "user"`) or an agent's interpretation (`aut
 
 Saved weekly, monthly or annual reviews, written by the person or by an agent. Throughline supplies the facts (`/summaries`); the narrative is written elsewhere and saved here.
 
-`GET /reviews?period=weekly|monthly|annual&limit=&cursor=` (`life:read`), newest `periodStart` first. `GET /reviews/:id`.
+`GET /reviews?period=weekly|monthly|annual&from=&to=&limit=&cursor=` (`life:read`), newest `periodStart` first. `from`/`to` filter on `periodStart` (`from` inclusive, `to` exclusive). `GET /reviews/:id`.
 
 `POST /reviews` (`life:reviews`, 512 KB): `period` (required), `periodStart` (required), `periodEnd` (default: the end of the period containing `periodStart`, in the person's time zone; must be after `periodStart`), `title` (≤200), `body` (≤50,000, required), `answers` (object of up to 60-character keys to ≤10,000-character strings, for example the annual prompt keys), `visibility`, `idempotencyKey`, `sourceLabel`.
 
-Send `periodStart` and `periodEnd` as the exact `start` and `end` instants returned by `GET /summaries/:period`. A date-only `periodStart` is midnight UTC, which for people west of UTC falls in the previous local day and makes the default `periodEnd` the end of the *previous* period (see [Known gaps](#known-gaps)).
+`periodStart` may be an exact instant (for example the `start` returned by `GET /summaries/:period`) or a date such as `"2026-12-07"`. A date is read as that calendar day in the person's time zone, and `periodStart` is snapped to the start of the local period that contains it.
 
 ```bash
 curl -X POST http://localhost:3000/api/life/reviews \
@@ -985,15 +985,14 @@ curl -X POST http://localhost:3000/api/life/reviews \
   -d '{"period":"weekly","periodStart":"2026-12-07T08:00:00.000Z","periodEnd":"2026-12-14T08:00:00.000Z","title":"A steady week","body":"You shipped v1.2.0 and spent two calm evenings on sync. Nothing needs catching up."}'
 ```
 
-`201 { review, created, replayed }` with `authorType: "agent"`. `PATCH /reviews/:id` (`life:reviews`): `title`, `body`, `answers`, `visibility`, `expectedVersion`; tokens may revise only reviews they wrote. `DELETE /reviews/:id` (`life:reviews`): tokens only their own.
+`201 { review, created, replayed }` with `authorType: "agent"`. `PATCH /reviews/:id` (`life:reviews`): `title`, `body`, `answers`, `visibility`, `expectedVersion`; tokens may revise only reviews they wrote, and only the person may change `visibility`. `DELETE /reviews/:id` (`life:reviews`): tokens only their own.
 
 ## Known gaps
 
-Behaviour in the current code that is weaker than the intended rules in `docs/LIFE_IMPLEMENTATION.md`. Agents should not rely on these; they are listed so they can be fixed.
+These are deliberate limits or open decisions, not unchecked rules.
 
-- `POST /batch` deduplicates items without the visibility check that single-record writes have: an item whose `dedupeKey` (or reflection `externalId`) matches a record the token cannot read is reported as `deduplicated` with that record's id, and a matching outcome gains a corroboration.
-- An idempotent replay loads the record it created without a visibility check, so a replay after the person made that record `sensitive`/`private` still returns it.
-- Thread `changeNote` is stored in the audit entry's `summary` (up to 200 characters), so the audit trail is not strictly field names only.
-- A token may change the `visibility` of a review it wrote.
-- `POST /goals/:id/evidence` checks that the goal belongs to the person but not that its thread is visible to the token.
-- `POST /reviews` computes the default `periodEnd` from `periodStart` as an instant; a date-only `periodStart` (midnight UTC) can therefore land in the previous local period for people west of UTC. Send explicit `start`/`end` instants from `/summaries`.
+- A thread status change can carry a short `changeNote` (up to 200 characters) written by the person. It is stored in the audit entry's `summary` so the thread's history can show it. It is never returned to tokens through `changesSince`, and it is deleted with the thread.
+- `settings.modules.reviews` is a display preference for the web app; `POST /reviews` does not check it.
+- Idempotency keys are unique per person and endpoint, not per token. Two agents of the same person should prefix keys with their own name.
+- A token with `life:reviews` but not `life:read` can save reviews but cannot list them.
+- `GET /export` covers life data only. Learning data has its own export in Settings.

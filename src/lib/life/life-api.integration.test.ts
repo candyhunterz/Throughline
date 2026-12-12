@@ -1321,9 +1321,9 @@ describeWithDb("Life API integration", () => {
       const year2027 = await get("summaries", session(ada.id), "/api/life/summaries/annual?date=2027-01-01", { period: "annual" });
       expect(year2027.body.outcomes.accomplished.map((item: Json) => item.id)).toEqual([newYear.id]);
 
-      const timeline2027 = await get("timeline", session(ada.id), "/api/life/timeline?year=2027&kind=outcome");
+      const timeline2027 = await get("timeline", session(ada.id), "/api/life/timeline?year=2027&kind=outcome&includeFuture=true");
       expect(timeline2027.body.items.map((item: Json) => item.id)).toEqual([newYear.id]);
-      const timeline2026 = await get("timeline", session(ada.id), "/api/life/timeline?year=2026&kind=outcome");
+      const timeline2026 = await get("timeline", session(ada.id), "/api/life/timeline?year=2026&kind=outcome&includeFuture=true");
       expect(timeline2026.body.items.map((item: Json) => item.id)).toEqual([late2026.id]);
     });
 
@@ -1662,6 +1662,102 @@ describeWithDb("Life API integration", () => {
       expectError(await del("evidence", muse.auth, evidence.id), 403, "FORBIDDEN");
       expect((await del("evidence", hermes.auth, evidence.id)).status).toBe(200);
       await expect(prisma.lifeOutcome.findUniqueOrThrow({ where: { id: outcome.id } })).resolves.toMatchObject({ status: "confirmed" });
+    });
+  });
+
+  /* ------------------------------------------------- hidden-record guards */
+
+  describe("hidden records stay hidden from tokens", () => {
+    it("rejects links from an agent's record to a thread it cannot see", async () => {
+      const ada = await createTestUser("ada");
+      const hermes = await tokenFor(ada.id, ["life:write"]);
+      const secret = await createThreadAs(session(ada.id), { title: "Private plan", visibility: "private" });
+      const reflection = await post("reflections", hermes.auth, { body: "Seems to matter to them", threadId: secret.id });
+      expectError(reflection, 400, "VALIDATION_ERROR");
+      const activity = await post("activities", hermes.auth, {
+        summary: "Sketched ideas",
+        occurredAt: "2026-05-11T09:00:00.000Z",
+        threadIds: [secret.id],
+      });
+      expectError(activity, 400, "VALIDATION_ERROR");
+      const outcome = await post("outcomes", hermes.auth, outcomeBody({ threadIds: [secret.id] }));
+      expectError(outcome, 400, "VALIDATION_ERROR");
+    });
+
+    it("does not replay a record the person has since made private", async () => {
+      const ada = await createTestUser("ada");
+      const hermes = await tokenFor(ada.id, ["life:write"]);
+      const headers = { "idempotency-key": "replay-private-1" };
+      const first = await post("outcomes", hermes.auth, outcomeBody(), { headers });
+      expect(first.status).toBe(201);
+      const hide = await patch("outcome", session(ada.id), first.body.outcome.id, { visibility: "private" });
+      expect(hide.status, JSON.stringify(hide.body)).toBe(200);
+      const replay = await post("outcomes", hermes.auth, outcomeBody(), { headers });
+      expectError(replay, 409, "CONFLICT");
+      expect(replay.text).not.toContain("Trail run");
+    });
+
+    it("does not corroborate a hidden outcome through a batch", async () => {
+      const ada = await createTestUser("ada");
+      const hermes = await tokenFor(ada.id, ["life:write"]);
+      const created = await createOutcomeAs(hermes.auth, { dedupeKey: "fixture:batch-hidden" });
+      await patch("outcome", session(ada.id), created.id, { visibility: "private" });
+      const batch = await post("batch", hermes.auth, {
+        items: [{ type: "outcome", data: outcomeBody({ dedupeKey: "fixture:batch-hidden" }) }],
+      });
+      expectError(batch, 409, "CONFLICT");
+      await expect(prisma.lifeOutcome.findUniqueOrThrow({ where: { id: created.id } })).resolves.toMatchObject({
+        corroborations: created.corroborations,
+      });
+    });
+
+    it("keeps review visibility in the person's hands", async () => {
+      const ada = await createTestUser("ada");
+      const hermes = await tokenFor(ada.id, ["life:read", "life:reviews"]);
+      const review = await post("reviews", hermes.auth, {
+        period: "weekly",
+        periodStart: "2026-05-11T00:00:00.000Z",
+        body: "A steady week of fictional progress.",
+      });
+      expect(review.status, JSON.stringify(review.body)).toBe(201);
+      const id = review.body.review.id;
+      expectError(await patch("review", hermes.auth, id, { visibility: "standard" }), 403, "FORBIDDEN");
+      expect((await patch("review", hermes.auth, id, { body: "A steady, quiet week." })).status).toBe(200);
+    });
+  });
+
+  describe("reviews in the person's time zone", () => {
+    it("reads a date-only periodStart as that local day and filters by period", async () => {
+      const ada = await createTestUser("ada", "America/Los_Angeles");
+      const response = await post("reviews", session(ada.id), {
+        period: "weekly",
+        periodStart: "2026-11-11",
+        body: "Fictional notes for a November week.",
+      });
+      expect(response.status, JSON.stringify(response.body)).toBe(201);
+      // Wednesday 11 Nov 2026 falls in the week that starts Monday 9 Nov, local midnight = 08:00 UTC.
+      expect(response.body.review.periodStart).toBe("2026-11-09T08:00:00.000Z");
+      expect(response.body.review.periodEnd).toBe("2026-11-16T08:00:00.000Z");
+
+      const inWeek = await get("reviews", session(ada.id), "/api/life/reviews?period=weekly&from=2026-11-09T08:00:00.000Z&to=2026-11-16T08:00:00.000Z");
+      expect(inWeek.body.items).toHaveLength(1);
+      const otherWeek = await get("reviews", session(ada.id), "/api/life/reviews?period=weekly&from=2026-11-16T08:00:00.000Z");
+      expect(otherWeek.body.items).toHaveLength(0);
+    });
+  });
+
+  describe("evidence bookkeeping", () => {
+    it("bumps the outcome version and records why a verified outcome went back to confirmed", async () => {
+      const ada = await createTestUser("ada");
+      const outcome = await createOutcomeAs(session(ada.id));
+      const evidence = await post("outcomeEvidence", session(ada.id), { kind: "url", url: "https://example.test/proof" }, { params: { id: outcome.id } });
+      expect(evidence.status, JSON.stringify(evidence.body)).toBe(201);
+      const afterAdd = await prisma.lifeOutcome.findUniqueOrThrow({ where: { id: outcome.id } });
+      expect(afterAdd.version).toBeGreaterThan(outcome.version);
+      const evidenceId = evidence.body.evidence?.id ?? evidence.body.id;
+      expect((await del("evidence", session(ada.id), evidenceId)).status).toBe(200);
+      const afterRemove = await prisma.lifeOutcome.findUniqueOrThrow({ where: { id: outcome.id } });
+      expect(afterRemove.version).toBeGreaterThan(afterAdd.version);
     });
   });
 });

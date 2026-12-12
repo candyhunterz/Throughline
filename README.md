@@ -41,7 +41,7 @@ Learning module:
 - progress, schedule and weekly summaries
 - agent context and nested curriculum import with idempotency
 
-The web app's life pages (threads, outcomes, timeline, reviews, review queue, AI usage and life settings) are being built alongside the API. The learning dashboard is at `/learning`.
+The web app has an Overview at `/`, plus Threads, Outcomes, Timeline, Reviews, "Waiting for you" (the review queue for agent reports), AI usage (when turned on) and life settings. The learning dashboard is at `/learning`.
 
 ## Stack
 

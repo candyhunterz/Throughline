@@ -301,7 +301,7 @@ On accept, the stored patch is validated again with the entity's patch schema an
 - **Logs**: unexpected errors log only the error name and code, never request bodies.
 - **Inputs**: Zod-validated, length-capped, size-limited (256 KB default, 512 KB reviews, 1 MB batch); links must be http(s); Markdown is rendered without raw HTML.
 
-Gaps where the current code is weaker than this model are listed in [API.md, Known gaps](API.md#known-gaps).
+Deliberate limits and open decisions are listed in [API.md, Known gaps](API.md#known-gaps).
 
 ## Time-zone model
 

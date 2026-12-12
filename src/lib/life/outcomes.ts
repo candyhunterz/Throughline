@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
-import { forbidden, validationError } from "@/lib/api/errors";
+import { forbidden, notFound, validationError } from "@/lib/api/errors";
 import type { LifeActor } from "@/lib/life/actor";
-import { isHuman, provenance, readableVisibilities, requireHuman } from "@/lib/life/actor";
+import { isHuman, provenance, readableVisibilities, requireHuman, visibilityFilter } from "@/lib/life/actor";
 import type { OutcomeStatus } from "@/lib/life/constants";
 import {
   assertAgentMayDelete,
@@ -204,7 +204,7 @@ export type OutcomeWriteResult = {
 
 /** Inserts an outcome inside an existing transaction. Used by the endpoint and by batch ingestion. */
 export async function insertOutcome(tx: Tx, actor: LifeActor, input: OutcomeCreateInput) {
-  await assertOwnedRefs(tx, actor.userId, {
+  await assertOwnedRefs(tx, actor, {
     threadIds: input.threadIds,
     domainIds: input.domainIds,
     activityIds: input.activityIds,
@@ -333,7 +333,7 @@ export async function createOutcome(
 
 async function applyOutcomePatch(tx: Tx, actor: LifeActor, current: { id: string; status: string; confirmedAt: Date | null }, patch: OutcomePatchInput) {
   const { threadIds, domainIds, activityIds, expectedVersion: _v, propose: _p, reason: _r, ...fields } = patch;
-  await assertOwnedRefs(tx, actor.userId, { threadIds, domainIds, activityIds });
+  await assertOwnedRefs(tx, actor, { threadIds, domainIds, activityIds });
   if (fields.status === "verified") {
     const evidence = await tx.lifeEvidence.count({ where: { outcomeId: current.id } });
     if (!evidence) throw validationError("Add evidence before marking an outcome verified");
@@ -425,7 +425,13 @@ export async function addEvidence(actor: LifeActor, target: { outcomeId?: string
       requireFound(await tx.lifeOutcome.findFirst({ where: visibleWhere(actor, target.outcomeId), select: { id: true } }), "Outcome");
     }
     if (target.goalId) {
-      requireFound(await tx.lifeGoal.findFirst({ where: { id: target.goalId, userId: actor.userId }, select: { id: true } }), "Goal");
+      requireFound(
+        await tx.lifeGoal.findFirst({
+          where: { id: target.goalId, userId: actor.userId, thread: visibilityFilter(actor) },
+          select: { id: true },
+        }),
+        "Goal",
+      );
     }
     if (input.kind === "user_confirmation" && !isHuman(actor)) {
       throw forbidden("Only the person can record their own confirmation as evidence");
@@ -434,7 +440,10 @@ export async function addEvidence(actor: LifeActor, target: { outcomeId?: string
       data: { ...evidenceData(actor, actor.userId, input), outcomeId: target.outcomeId ?? null, goalId: target.goalId ?? null },
     });
     await recordChange(tx, actor, "evidence", item.id, "created");
-    if (target.outcomeId) await recordChange(tx, actor, "outcome", target.outcomeId, "evidence_added", ["evidence"]);
+    if (target.outcomeId) {
+      await tx.lifeOutcome.update({ where: { id: target.outcomeId }, data: { version: { increment: 1 } } });
+      await recordChange(tx, actor, "outcome", target.outcomeId, "evidence_added", ["evidence"]);
+    }
     return serializeEvidence(item);
   });
 }
@@ -442,6 +451,9 @@ export async function addEvidence(actor: LifeActor, target: { outcomeId?: string
 export async function deleteEvidence(actor: LifeActor, id: string) {
   return transaction(async (tx) => {
     const item = requireFound(await tx.lifeEvidence.findFirst({ where: { id, userId: actor.userId } }), "Evidence");
+    if (item.outcomeId && !(await tx.lifeOutcome.count({ where: visibleWhere(actor, item.outcomeId) }))) {
+      throw notFound("Evidence not found");
+    }
     if (!isHuman(actor) && item.sourceTokenId !== actor.tokenId) {
       throw forbidden("Agents can only remove evidence they added");
     }
@@ -450,9 +462,24 @@ export async function deleteEvidence(actor: LifeActor, id: string) {
     // A verified outcome that has lost all its evidence goes back to confirmed.
     if (item.outcomeId) {
       const remaining = await tx.lifeEvidence.count({ where: { outcomeId: item.outcomeId } });
-      if (!remaining) {
-        await tx.lifeOutcome.updateMany({ where: { id: item.outcomeId, status: "verified" }, data: { status: "confirmed" } });
-      }
+      const downgraded = remaining
+        ? 0
+        : (
+            await tx.lifeOutcome.updateMany({
+              where: { id: item.outcomeId, status: "verified" },
+              data: { status: "confirmed" },
+            })
+          ).count;
+      await tx.lifeOutcome.update({ where: { id: item.outcomeId }, data: { version: { increment: 1 } } });
+      await recordChange(
+        tx,
+        actor,
+        "outcome",
+        item.outcomeId,
+        downgraded ? "status:confirmed" : "evidence_removed",
+        downgraded ? ["evidence", "status"] : ["evidence"],
+        downgraded ? "Last evidence removed, so the outcome is confirmed rather than verified" : undefined,
+      );
     }
     return { id, deleted: true };
   });

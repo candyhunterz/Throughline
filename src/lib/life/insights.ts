@@ -493,7 +493,16 @@ export async function getTimeline(
   const [outcomes, events, threads, threadChanges, goals, reflections] = await Promise.all([
     kinds.has("outcome")
       ? prisma.lifeOutcome.findMany({
-          where: { userId, visibility: visible, status: { not: "dismissed" }, ...domainThreadFilter, ...threadFilter, ...dateFilter("occurredAt") },
+          where: {
+            userId,
+            visibility: visible,
+            status: filters.includeFuture ? { not: "dismissed" } : { notIn: ["dismissed", "planned"] },
+            ...domainThreadFilter,
+            ...threadFilter,
+            ...dateFilter("occurredAt"),
+            // Without plans, outcomes dated in the future stay off the timeline too.
+            ...(filters.includeFuture ? {} : { AND: [{ occurredAt: { lte: now } }] }),
+          },
           orderBy: [{ occurredAt: "desc" }, { id: "desc" }],
           take,
           include: { threads: { select: { threadId: true } }, domains: { select: { domainId: true } } },

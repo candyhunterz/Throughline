@@ -52,13 +52,10 @@ export default async function ReviewsPage({
   const [summary, activities, reviewPage] = await Promise.all([
     getPeriodSummary(actor, resolved.period, resolved.anchor),
     listActivities(actor, { from: resolved.start, to: resolved.end }, { limit: 25 }),
-    listReviews(actor, { period: resolved.period }, { limit: 100 }),
+    listReviews(actor, { period: resolved.period, from: resolved.start, to: resolved.end }, { limit: 100 }),
   ]);
 
-  // listReviews has no date filter, so keep the ones that start inside this period.
-  const reviews: SavedReview[] = toJson(
-    reviewPage.items.filter((review) => review.periodStart >= resolved.start && review.periodStart < resolved.end),
-  ).map((review) => ({ ...review, answers: normalizeAnswers(review.answers) }));
+  const reviews: SavedReview[] = toJson(reviewPage.items).map((review) => ({ ...review, answers: normalizeAnswers(review.answers) }));
 
   const prompts: ReviewPrompt[] =
     "prompts" in summary

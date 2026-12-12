@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { conflict, notFound, validationError } from "@/lib/api/errors";
-import type { LifeActor } from "@/lib/life/actor";
+import { canReadVisibility, visibilityFilter, type LifeActor } from "@/lib/life/actor";
 import type { EntityType } from "@/lib/life/constants";
 import type { Prisma } from "@/generated/prisma/client";
 
@@ -76,6 +76,18 @@ export type IdempotentResult<T> = { value: T; replayed: boolean };
  * original result; same key + different body is a 409. Concurrent duplicates race on the
  * unique index and the loser replays.
  */
+/** A replayed value, or any record it wraps, must still be readable by the actor. */
+function replayIsReadable(actor: LifeActor, value: unknown): boolean {
+  if (!value || typeof value !== "object") return true;
+  const own = (value as { visibility?: unknown }).visibility;
+  if (typeof own === "string") return canReadVisibility(actor, own);
+  return Object.values(value).every((nested) => {
+    if (!nested || typeof nested !== "object" || Array.isArray(nested)) return true;
+    const visibility = (nested as { visibility?: unknown }).visibility;
+    return typeof visibility !== "string" || canReadVisibility(actor, visibility);
+  });
+}
+
 export async function withIdempotency<T>(options: {
   actor: LifeActor;
   endpoint: string;
@@ -103,7 +115,16 @@ export async function withIdempotency<T>(options: {
     }
     if (existing.resourceKey) {
       const value = await load(existing.resourceKey);
-      if (value) return { value, replayed: true };
+      if (value) {
+        // The person may have hidden the record since it was created; a replay
+        // must not hand it back to a token that can no longer read it.
+        if (!replayIsReadable(actor, value)) {
+          throw conflict("The record created with this idempotency key is no longer available to this token", {
+            idempotencyKey: key,
+          });
+        }
+        return { value, replayed: true };
+      }
       throw conflict("The record created with this idempotency key no longer exists", { idempotencyKey: key });
     }
     throw conflict("Idempotency key is associated with an incomplete request", { idempotencyKey: key });
@@ -136,7 +157,7 @@ export async function withIdempotency<T>(options: {
 /** Throws 400 unless every referenced record exists and belongs to the user. */
 export async function assertOwnedRefs(
   tx: Tx,
-  userId: string,
+  owner: string | LifeActor,
   refs: {
     threadIds?: string[];
     domainIds?: string[];
@@ -145,6 +166,10 @@ export async function assertOwnedRefs(
     curriculumId?: number | null;
   },
 ) {
+  // When an actor is given, agents may only link records they can read, so a
+  // token cannot attach a standard-visibility record to a hidden thread.
+  const userId = typeof owner === "string" ? owner : owner.userId;
+  const seen = typeof owner === "string" ? {} : visibilityFilter(owner);
   const check = async (label: string, ids: string[] | undefined, count: (ids: string[]) => Promise<number>) => {
     if (!ids || ids.length === 0) return;
     const unique = [...new Set(ids)];
@@ -152,10 +177,10 @@ export async function assertOwnedRefs(
       throw validationError(`One or more ${label} were not found`);
     }
   };
-  await check("threads", refs.threadIds, (ids) => tx.lifeThread.count({ where: { userId, id: { in: ids } } }));
+  await check("threads", refs.threadIds, (ids) => tx.lifeThread.count({ where: { userId, id: { in: ids }, ...seen } }));
   await check("domains", refs.domainIds, (ids) => tx.lifeDomain.count({ where: { userId, id: { in: ids } } }));
-  await check("outcomes", refs.outcomeIds, (ids) => tx.lifeOutcome.count({ where: { userId, id: { in: ids } } }));
-  await check("activities", refs.activityIds, (ids) => tx.lifeActivity.count({ where: { userId, id: { in: ids } } }));
+  await check("outcomes", refs.outcomeIds, (ids) => tx.lifeOutcome.count({ where: { userId, id: { in: ids }, ...seen } }));
+  await check("activities", refs.activityIds, (ids) => tx.lifeActivity.count({ where: { userId, id: { in: ids }, ...seen } }));
   if (refs.curriculumId) {
     const curriculum = await tx.curriculum.count({ where: { id: refs.curriculumId, userId } });
     if (!curriculum) throw validationError("Curriculum not found");
