@@ -62,6 +62,19 @@ async function changesSince(actor: LifeActor, since: Date, limit: number) {
     });
     hiddenGoals.forEach((goal) => hidden.add(`goal:${goal.id}`));
   }
+  const evidenceIds = changes.filter((change) => change.entityType === "evidence").map((change) => change.entityId);
+  if (evidenceIds.length) {
+    // Evidence takes the visibility of the outcome (or the goal's thread) it belongs to.
+    const hiddenEvidence = await prisma.lifeEvidence.findMany({
+      where: {
+        userId: actor.userId,
+        id: { in: evidenceIds },
+        OR: [{ outcome: { visibility: { notIn: visible } } }, { goal: { thread: { visibility: { notIn: visible } } } }],
+      },
+      select: { id: true },
+    });
+    hiddenEvidence.forEach((item) => hidden.add(`evidence:${item.id}`));
+  }
   const filtered = changes.filter((change) => !hidden.has(`${change.entityType}:${change.entityId}`));
   return {
     since,

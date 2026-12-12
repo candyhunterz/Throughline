@@ -5,7 +5,7 @@
 import { prisma } from "@/lib/prisma";
 import { conflict, validationError } from "@/lib/api/errors";
 import type { LifeActor } from "@/lib/life/actor";
-import { readableVisibilities, requireHuman } from "@/lib/life/actor";
+import { isHuman, readableVisibilities, requireHuman } from "@/lib/life/actor";
 import { recordChange, requireFound, transaction } from "@/lib/life/db";
 import { applyGoalPatch, applyThreadPatch } from "@/lib/life/threads";
 import { applyOutcomePatch, confirmOutcome } from "@/lib/life/outcomes";
@@ -52,7 +52,9 @@ export async function getPending(actor: LifeActor) {
       select: { id: true, body: true, kind: true, threadId: true, sourceLabel: true, createdAt: true },
     }),
     prisma.lifeChangeProposal.findMany({
-      where: { userId: actor.userId, status: "pending" },
+      // A proposal's patch carries field values, so an agent sees only the proposals it filed,
+      // as on /api/life/proposals and in the context.
+      where: { userId: actor.userId, status: "pending", ...(isHuman(actor) ? {} : { sourceTokenId: actor.tokenId }) },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: 100,
     }),

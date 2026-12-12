@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
-import { forbidden } from "@/lib/api/errors";
+import { conflict, forbidden } from "@/lib/api/errors";
 import type { LifeActor } from "@/lib/life/actor";
-import { isHuman } from "@/lib/life/actor";
+import { canReadVisibility, isHuman } from "@/lib/life/actor";
 import type { Tx } from "@/lib/life/db";
 
 export type PageParams = { limit: number; cursor?: string };
@@ -21,8 +21,11 @@ export function toPage<T extends { id: string }>(rows: T[], page: PageParams) {
 }
 
 export async function getLifeSettings(userId: string, tx: Tx | typeof prisma = prisma) {
+  // createMany with skipDuplicates is INSERT ... ON CONFLICT DO NOTHING, so concurrent first reads
+  // cannot race into a unique violation the way upsert's find-then-create can (and it is safe in a transaction).
+  await tx.lifeSettings.createMany({ data: [{ userId }], skipDuplicates: true });
   const [settings, user] = await Promise.all([
-    tx.lifeSettings.upsert({ where: { userId }, update: {}, create: { userId } }),
+    tx.lifeSettings.findUniqueOrThrow({ where: { userId } }),
     tx.user.findUnique({ where: { id: userId }, select: { timeZone: true } }),
   ]);
   return { ...settings, timeZone: user?.timeZone ?? "UTC" };
@@ -41,7 +44,13 @@ export function isOwnUnconfirmedClaim(
   record: { sourceType: string; sourceTokenId?: string | null },
   unconfirmed: boolean,
 ) {
-  return !isHuman(actor) && record.sourceType === "agent" && unconfirmed;
+  return (
+    !isHuman(actor) &&
+    record.sourceType === "agent" &&
+    actor.tokenId !== null &&
+    record.sourceTokenId === actor.tokenId &&
+    unconfirmed
+  );
 }
 
 export function assertAgentMayDelete(
@@ -68,4 +77,14 @@ export function bumpMeaningful(tx: Tx, userId: string, threadIds: string[] | und
 export function dateRangeWhere(field: string, from?: Date, to?: Date) {
   if (!from && !to) return {};
   return { [field]: { ...(from ? { gte: from } : {}), ...(to ? { lt: to } : {}) } };
+}
+
+/**
+ * A dedupeKey or externalId can point at a record this actor may not read (for example one
+ * the person has since marked private). Refuse rather than return or touch that record.
+ */
+export function assertDedupeTargetReadable(actor: LifeActor, record: { visibility: string }) {
+  if (!canReadVisibility(actor, record.visibility)) {
+    throw conflict("A record with this dedupeKey or externalId already exists");
+  }
 }

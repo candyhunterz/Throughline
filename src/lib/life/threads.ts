@@ -3,7 +3,14 @@ import { forbidden } from "@/lib/api/errors";
 import type { LifeActor } from "@/lib/life/actor";
 import { isHuman, provenance, readableVisibilities } from "@/lib/life/actor";
 import type { ThreadStatus } from "@/lib/life/constants";
-import { assertAgentMayDelete, isOwnUnconfirmedClaim, pageArgs, toPage, type PageParams } from "@/lib/life/common";
+import {
+  assertAgentMayDelete,
+  assertDedupeTargetReadable,
+  isOwnUnconfirmedClaim,
+  pageArgs,
+  toPage,
+  type PageParams,
+} from "@/lib/life/common";
 import {
   assertOwnedRefs,
   assertVersion,
@@ -149,25 +156,31 @@ async function loadThread(userId: string, id: string) {
   return thread ? serializeThread(thread) : null;
 }
 
-export async function createThread(actor: LifeActor, input: ThreadCreateInput, idempotencyKey?: string) {
+async function createThreadInner(actor: LifeActor, input: ThreadCreateInput, idempotencyKey?: string) {
   const key = input.idempotencyKey ?? idempotencyKey;
 
-  if (input.externalId) {
-    const existing = await prisma.lifeThread.findUnique({
-      where: { userId_externalId: { userId: actor.userId, externalId: input.externalId } },
-      include: threadInclude,
-    });
-    if (existing) return { thread: serializeThread(existing), created: false, deduplicated: true };
-  }
-
+  // Idempotency first: a retry replays, and a reused key with a different body is a 409.
   const { value, replayed } = await withIdempotency({
     actor,
     endpoint: "life:threads:create",
     key,
     body: input,
     resourceType: "thread",
-    load: (id) => loadThread(actor.userId, id),
+    load: async (id) => {
+      const thread = await loadThread(actor.userId, id);
+      return thread ? { thread, deduplicated: false } : null;
+    },
     create: async (tx) => {
+      if (input.externalId) {
+        const existing = await tx.lifeThread.findUnique({
+          where: { userId_externalId: { userId: actor.userId, externalId: input.externalId } },
+          include: threadInclude,
+        });
+        if (existing) {
+          assertDedupeTargetReadable(actor, existing);
+          return { id: existing.id, value: { thread: serializeThread(existing), deduplicated: true } };
+        }
+      }
       await assertOwnedRefs(tx, actor.userId, { domainIds: input.domainIds, curriculumId: input.curriculumId });
       const thread = await tx.lifeThread.create({
         data: {
@@ -196,10 +209,27 @@ export async function createThread(actor: LifeActor, input: ThreadCreateInput, i
         include: threadInclude,
       });
       await recordChange(tx, actor, "thread", thread.id, "created");
-      return { id: thread.id, value: serializeThread(thread) };
+      return { id: thread.id, value: { thread: serializeThread(thread), deduplicated: false } };
     },
   });
-  return { thread: value, created: !replayed, deduplicated: false, replayed };
+  return { thread: value.thread, created: !replayed && !value.deduplicated, deduplicated: value.deduplicated, replayed };
+}
+
+/** Two simultaneous posts with one externalId yield one thread. */
+export async function createThread(actor: LifeActor, input: ThreadCreateInput, idempotencyKey?: string) {
+  try {
+    return await createThreadInner(actor, input, idempotencyKey);
+  } catch (error) {
+    const unique = typeof error === "object" && error !== null && "code" in error && error.code === "P2002";
+    if (!unique || !input.externalId) throw error;
+    const existing = await prisma.lifeThread.findUnique({
+      where: { userId_externalId: { userId: actor.userId, externalId: input.externalId } },
+      include: threadInclude,
+    });
+    if (!existing) throw error;
+    assertDedupeTargetReadable(actor, existing);
+    return { thread: serializeThread(existing), created: false, deduplicated: true, replayed: false };
+  }
 }
 
 async function applyThreadPatch(tx: Tx, actor: LifeActor, current: { id: string; status: string }, patch: ThreadPatchInput) {

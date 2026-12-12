@@ -8,6 +8,7 @@ import type { LifeActor } from "@/lib/life/actor";
 import { isHuman, provenance, readableVisibilities, requireHuman } from "@/lib/life/actor";
 import {
   assertAgentMayDelete,
+  assertDedupeTargetReadable,
   bumpMeaningful,
   dateRangeWhere,
   isOwnUnconfirmedClaim,
@@ -147,16 +148,17 @@ export async function insertActivity(tx: Tx, actor: LifeActor, input: ActivityCr
 }
 
 export async function createActivity(actor: LifeActor, input: ActivityCreateInput, idempotencyKey?: string) {
-  const existingByKey = async () =>
-    input.dedupeKey
-      ? prisma.lifeActivity.findUnique({
-          where: { userId_dedupeKey: { userId: actor.userId, dedupeKey: input.dedupeKey } },
-          include: activityInclude,
-        })
-      : null;
-  const existing = await existingByKey();
-  if (existing) return { activity: serializeActivity(existing), created: false, deduplicated: true, replayed: false };
+  const existingByKey = async (tx: Tx | typeof prisma) => {
+    if (!input.dedupeKey) return null;
+    const existing = await tx.lifeActivity.findUnique({
+      where: { userId_dedupeKey: { userId: actor.userId, dedupeKey: input.dedupeKey } },
+      include: activityInclude,
+    });
+    if (existing) assertDedupeTargetReadable(actor, existing);
+    return existing;
+  };
   try {
+    // Idempotency first: a retry replays, and a reused key with a different body is a 409.
     const { value, replayed } = await withIdempotency({
       actor,
       endpoint: "life:activities:create",
@@ -165,16 +167,18 @@ export async function createActivity(actor: LifeActor, input: ActivityCreateInpu
       resourceType: "activity",
       load: async (id) => {
         const row = await findActivity(prisma, actor, id, true);
-        return row ? serializeActivity(row) : null;
+        return row ? { activity: serializeActivity(row), deduplicated: false } : null;
       },
       create: async (tx) => {
+        const existing = await existingByKey(tx);
+        if (existing) return { id: existing.id, value: { activity: serializeActivity(existing), deduplicated: true } };
         const activity = await insertActivity(tx, actor, input);
-        return { id: activity.id, value: serializeActivity(activity) };
+        return { id: activity.id, value: { activity: serializeActivity(activity), deduplicated: false } };
       },
     });
-    return { activity: value, created: !replayed, deduplicated: false, replayed };
+    return { activity: value.activity, created: !replayed && !value.deduplicated, deduplicated: value.deduplicated, replayed };
   } catch (error) {
-    const raced = isUnique(error) ? await existingByKey() : null;
+    const raced = isUnique(error) ? await existingByKey(prisma) : null;
     if (raced) return { activity: serializeActivity(raced), created: false, deduplicated: true, replayed: false };
     throw error;
   }
@@ -326,16 +330,17 @@ export async function insertEvent(tx: Tx, actor: LifeActor, input: EventCreateIn
 }
 
 export async function createEvent(actor: LifeActor, input: EventCreateInput, idempotencyKey?: string) {
-  const existingByKey = async () =>
-    input.dedupeKey
-      ? prisma.lifeEvent.findUnique({
-          where: { userId_dedupeKey: { userId: actor.userId, dedupeKey: input.dedupeKey } },
-          include: eventInclude,
-        })
-      : null;
-  const existing = await existingByKey();
-  if (existing) return { event: serializeEvent(existing), created: false, deduplicated: true, replayed: false };
+  const existingByKey = async (tx: Tx | typeof prisma) => {
+    if (!input.dedupeKey) return null;
+    const existing = await tx.lifeEvent.findUnique({
+      where: { userId_dedupeKey: { userId: actor.userId, dedupeKey: input.dedupeKey } },
+      include: eventInclude,
+    });
+    if (existing) assertDedupeTargetReadable(actor, existing);
+    return existing;
+  };
   try {
+    // Idempotency first: a retry replays, and a reused key with a different body is a 409.
     const { value, replayed } = await withIdempotency({
       actor,
       endpoint: "life:events:create",
@@ -344,16 +349,18 @@ export async function createEvent(actor: LifeActor, input: EventCreateInput, ide
       resourceType: "event",
       load: async (id) => {
         const row = await findEvent(prisma, actor, id, true);
-        return row ? serializeEvent(row) : null;
+        return row ? { event: serializeEvent(row), deduplicated: false } : null;
       },
       create: async (tx) => {
+        const existing = await existingByKey(tx);
+        if (existing) return { id: existing.id, value: { event: serializeEvent(existing), deduplicated: true } };
         const event = await insertEvent(tx, actor, input);
-        return { id: event.id, value: serializeEvent(event) };
+        return { id: event.id, value: { event: serializeEvent(event), deduplicated: false } };
       },
     });
-    return { event: value, created: !replayed, deduplicated: false, replayed };
+    return { event: value.event, created: !replayed && !value.deduplicated, deduplicated: value.deduplicated, replayed };
   } catch (error) {
-    const raced = isUnique(error) ? await existingByKey() : null;
+    const raced = isUnique(error) ? await existingByKey(prisma) : null;
     if (raced) return { event: serializeEvent(raced), created: false, deduplicated: true, replayed: false };
     throw error;
   }
@@ -501,13 +508,8 @@ export async function insertReflection(tx: Tx, actor: LifeActor, input: Reflecti
   return reflection;
 }
 
-export async function createReflection(actor: LifeActor, input: ReflectionCreateInput, idempotencyKey?: string) {
-  if (input.externalId) {
-    const existing = await prisma.lifeReflection.findUnique({
-      where: { userId_externalId: { userId: actor.userId, externalId: input.externalId } },
-    });
-    if (existing) return { reflection: serializeReflection(existing), created: false, deduplicated: true, replayed: false };
-  }
+async function createReflectionInner(actor: LifeActor, input: ReflectionCreateInput, idempotencyKey?: string) {
+  // Idempotency first: a retry replays, and a reused key with a different body is a 409.
   const { value, replayed } = await withIdempotency({
     actor,
     endpoint: "life:reflections:create",
@@ -516,14 +518,38 @@ export async function createReflection(actor: LifeActor, input: ReflectionCreate
     resourceType: "reflection",
     load: async (id) => {
       const row = await findReflection(prisma, actor, id, true);
-      return row ? serializeReflection(row) : null;
+      return row ? { reflection: serializeReflection(row), deduplicated: false } : null;
     },
     create: async (tx) => {
+      if (input.externalId) {
+        const existing = await tx.lifeReflection.findUnique({
+          where: { userId_externalId: { userId: actor.userId, externalId: input.externalId } },
+        });
+        if (existing) {
+          assertDedupeTargetReadable(actor, existing);
+          return { id: existing.id, value: { reflection: serializeReflection(existing), deduplicated: true } };
+        }
+      }
       const reflection = await insertReflection(tx, actor, input);
-      return { id: reflection.id, value: serializeReflection(reflection) };
+      return { id: reflection.id, value: { reflection: serializeReflection(reflection), deduplicated: false } };
     },
   });
-  return { reflection: value, created: !replayed, deduplicated: false, replayed };
+  return { reflection: value.reflection, created: !replayed && !value.deduplicated, deduplicated: value.deduplicated, replayed };
+}
+
+/** Two simultaneous posts with one externalId yield one reflection. */
+export async function createReflection(actor: LifeActor, input: ReflectionCreateInput, idempotencyKey?: string) {
+  try {
+    return await createReflectionInner(actor, input, idempotencyKey);
+  } catch (error) {
+    if (!isUnique(error) || !input.externalId) throw error;
+    const existing = await prisma.lifeReflection.findUnique({
+      where: { userId_externalId: { userId: actor.userId, externalId: input.externalId } },
+    });
+    if (!existing) throw error;
+    assertDedupeTargetReadable(actor, existing);
+    return { reflection: serializeReflection(existing), created: false, deduplicated: true, replayed: false };
+  }
 }
 
 /** The person's own words are never edited by an agent; an agent may revise its own interpretation. */

@@ -5,6 +5,7 @@ import { isHuman, provenance, readableVisibilities, requireHuman } from "@/lib/l
 import type { OutcomeStatus } from "@/lib/life/constants";
 import {
   assertAgentMayDelete,
+  assertDedupeTargetReadable,
   bumpMeaningful,
   dateRangeWhere,
   isOwnUnconfirmedClaim,
@@ -159,7 +160,7 @@ export function initialOutcomeStatus(actor: LifeActor, requested?: OutcomeStatus
 /** Same-titled outcomes within a week of each other, which a person may want to merge. */
 export async function findPossibleDuplicates(
   tx: Tx | typeof prisma,
-  userId: string,
+  actor: LifeActor,
   title: string,
   occurredAt: Date,
   excludeId?: string,
@@ -167,7 +168,9 @@ export async function findPossibleDuplicates(
   const week = 7 * 86_400_000;
   const candidates = await tx.lifeOutcome.findMany({
     where: {
-      userId,
+      userId: actor.userId,
+      // Never point an agent at a record it may not read.
+      visibility: { in: readableVisibilities(actor) },
       status: { not: "dismissed" },
       occurredAt: { gte: new Date(occurredAt.getTime() - week), lte: new Date(occurredAt.getTime() + week) },
       ...(excludeId ? { NOT: { id: excludeId } } : {}),
@@ -276,45 +279,53 @@ export async function createOutcome(
   input: OutcomeCreateInput,
   idempotencyKey?: string,
 ): Promise<OutcomeWriteResult> {
-  if (input.dedupeKey) {
-    const existing = await prisma.lifeOutcome.findUnique({
+  const corroborateExisting = async (tx: Tx) => {
+    if (!input.dedupeKey) return null;
+    const existing = await tx.lifeOutcome.findUnique({
       where: { userId_dedupeKey: { userId: actor.userId, dedupeKey: input.dedupeKey } },
-      select: { id: true },
+      select: { id: true, visibility: true },
     });
-    if (existing) {
-      const outcome = await transaction((tx) => corroborateOutcome(tx, actor, existing.id, input));
-      return { outcome, created: false, deduplicated: true, replayed: false, possibleDuplicates: [] };
-    }
-  }
+    if (!existing) return null;
+    assertDedupeTargetReadable(actor, existing);
+    return corroborateOutcome(tx, actor, existing.id, input);
+  };
 
   try {
+    // The idempotency check runs first: a retried request replays its original result
+    // instead of counting as a second corroboration.
     const { value, replayed } = await withIdempotency({
       actor,
       endpoint: "life:outcomes:create",
       key: input.idempotencyKey ?? idempotencyKey,
       body: input,
       resourceType: "outcome",
-      load: (id) => loadOutcome(prisma, actor.userId, id),
+      load: async (id) => {
+        const outcome = await loadOutcome(prisma, actor.userId, id);
+        return outcome ? { outcome, deduplicated: false } : null;
+      },
       create: async (tx) => {
+        const corroborated = await corroborateExisting(tx);
+        if (corroborated) return { id: corroborated.id, value: { outcome: corroborated, deduplicated: true } };
         const outcome = await insertOutcome(tx, actor, input);
-        return { id: outcome.id, value: serializeOutcome(outcome) };
+        return { id: outcome.id, value: { outcome: serializeOutcome(outcome), deduplicated: false } };
       },
     });
-    const possibleDuplicates = replayed
-      ? []
-      : await findPossibleDuplicates(prisma, actor.userId, value.title, new Date(value.occurredAt), value.id);
-    return { outcome: value, created: !replayed, deduplicated: false, replayed, possibleDuplicates };
+    const possibleDuplicates =
+      replayed || value.deduplicated
+        ? []
+        : await findPossibleDuplicates(prisma, actor, value.outcome.title, new Date(value.outcome.occurredAt), value.outcome.id);
+    return {
+      outcome: value.outcome,
+      created: !replayed && !value.deduplicated,
+      deduplicated: value.deduplicated,
+      replayed,
+      possibleDuplicates,
+    };
   } catch (error) {
     // Two agents reporting the same dedupeKey at the same moment: the loser corroborates.
     if (input.dedupeKey && typeof error === "object" && error && "code" in error && error.code === "P2002") {
-      const existing = await prisma.lifeOutcome.findUnique({
-        where: { userId_dedupeKey: { userId: actor.userId, dedupeKey: input.dedupeKey } },
-        select: { id: true },
-      });
-      if (existing) {
-        const outcome = await transaction((tx) => corroborateOutcome(tx, actor, existing.id, input));
-        return { outcome, created: false, deduplicated: true, replayed: false, possibleDuplicates: [] };
-      }
+      const outcome = await transaction(corroborateExisting);
+      if (outcome) return { outcome, created: false, deduplicated: true, replayed: false, possibleDuplicates: [] };
     }
     throw error;
   }

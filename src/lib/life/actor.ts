@@ -58,6 +58,11 @@ export function readableVisibilities(actor: LifeActor): Visibility[] {
   return actor.canReadSensitive ? ["standard", "sensitive"] : ["standard"];
 }
 
+/** Whether this actor may see a record with the given visibility. */
+export function canReadVisibility(actor: LifeActor, visibility: string) {
+  return (readableVisibilities(actor) as string[]).includes(visibility);
+}
+
 export function visibilityFilter(actor: LifeActor) {
   return { visibility: { in: readableVisibilities(actor) } };
 }

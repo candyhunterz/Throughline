@@ -21,5 +21,7 @@ export const GET = lifeRoute("life:read", async ({ actor, params, searchParams }
   } catch {
     throw validationError("Invalid date");
   }
-  return getPeriodSummary(actor, period as ReviewPeriod, anchor);
+  const summary = await getPeriodSummary(actor, period as ReviewPeriod, anchor);
+  // Learning data needs learning:read, as in the learning API and the life context.
+  return actor.canReadLearning ? summary : { ...summary, learning: null };
 });
